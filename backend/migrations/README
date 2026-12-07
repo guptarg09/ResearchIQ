@@ -1,0 +1,15 @@
+Generic single-database configuration.
+
+
+
+; backend/
+; ├── migrations/
+; │   ├── versions/  --> Contains all migration files(this is the Alembic Config object, which provides)
+; │   ├── env.py       --> Environment configuration
+; │   ├── README
+; │   └── script.py.mako
+; │
+; ├── alembic.ini      --> Main Alembic configuration file(contains path to database)
+; │
+
+

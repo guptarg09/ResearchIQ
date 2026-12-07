@@ -1,0 +1,8 @@
+# ResearchIQ — Development & Test Dependencies
+# Encoding: UTF-8
+
+-r requirements.txt
+
+# Testing Framework & HTTP Test Client
+pytest==9.1.1
+httpx==0.28.1

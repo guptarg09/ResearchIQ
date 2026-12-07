@@ -1,0 +1,268 @@
+# Environment files & local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Python virtual environments, bytecode & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+pip-wheel-metadata/
+
+# Testing, coverage & local DB artifacts
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded user documents & runtime storage
+backend/storage/
+
+# Historical local notes & pre-Git backup snapshots
+details/
+backups/
+
+# Model caches & large weight binaries
+.cache/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Node, Vite build outputs & logs
+node_modules/
+dist/
+dist-ssr/
+*.local
+logs/
+*.log
+
+# IDE & OS temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+
+
+# backend/
+# │
+# ├── app/
+# │   ├── __init__.py
+# │   ├── main.py
+# │   │
+# │   ├── core/
+# │   │   ├── __init__.py
+# │   │   ├── config.py
+# │   │   ├── security.py
+# │   │   ├── logging.py
+# │   │   ├── exceptions.py
+# │   │   └── constants.py
+# │   │
+# │   ├── db/
+# │   │   ├── __init__.py
+# │   │   ├── session.py
+# │   │   ├── base.py
+# │   │   └── types.py
+# │   │
+# │   ├── api/
+# │   │   ├── __init__.py
+# │   │   ├── router.py
+# │   │   ├── dependencies.py
+# │   │   └── middleware.py
+# │   │
+# │   ├── modules/
+# │   │   │
+# │   │   ├── auth/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── models.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── users/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── models.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── projects/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── models.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── documents/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py -> handles HTTP requests
+# │   │   │   ├── schemas.py -> Handles request validation
+# │   │   │   ├── models.py -> SQL Alchemy models for database
+# │   │   │   ├── service.py -> Business logic
+# │   │   │   ├── repository.py -> Data access layer
+# │   │   │   │
+# │   │   │   └── processors/ -> File processing
+# │   │   │       ├── __init__.py -> Dispatches file processing based on file type
+# │   │   │       ├── pdf.py -> Parses PDF files
+# │   │   │       ├── text.py -> Parses text files
+# │   │   │       └── metadata.py -> Extracts metadata from files
+# │   │   │
+# │   │   ├── chunks/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── models.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── embeddings/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── search/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── rag/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── service.py
+# │   │   │   ├── retriever.py
+# │   │   │   ├── context_builder.py
+# │   │   │   └── prompt_builder.py
+# │   │   │
+# │   │   ├── conversations/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── models.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── citations/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── service.py
+# │   │   │   └── models.py
+# │   │   │
+# │   │   ├── notes/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   ├── models.py
+# │   │   │   ├── service.py
+# │   │   │   └── repository.py
+# │   │   │
+# │   │   ├── paper_analysis/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   └── service.py
+# │   │   │
+# │   │   ├── paper_comparison/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── router.py
+# │   │   │   ├── schemas.py
+# │   │   │   └── service.py
+# │   │   │
+# │   │   └── knowledge_graph/
+# │   │       ├── __init__.py
+# │   │       ├── router.py
+# │   │       ├── schemas.py
+# │   │       ├── entity_extractor.py
+# │   │       ├── relationship_extractor.py
+# │   │       └── service.py
+# │   │
+# │   ├── ai/
+# │   │   ├── __init__.py
+# │   │   │
+# │   │   ├── llm/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── base.py
+# │   │   │   ├── openai.py
+# │   │   │   └── factory.py
+# │   │   │
+# │   │   ├── embeddings/
+# │   │   │   ├── __init__.py
+# │   │   │   ├── base.py
+# │   │   │   ├── openai.py
+# │   │   │   └── factory.py
+# │   │   │
+# │   │   └── prompts/
+# │   │       ├── research.py
+# │   │       ├── summarization.py
+# │   │       ├── comparison.py
+# │   │       └── extraction.py
+# │   │
+# │   ├── infrastructure/
+# │   │   ├── __init__.py
+# │   │   │
+# │   │   ├── storage/
+# │   │   │   ├── __init__.py
+# │   │   │   └── file_storage.py
+# │   │   │
+# │   │   ├── cache/
+# │   │   │   ├── __init__.py
+# │   │   │   └── redis.py
+# │   │   │
+# │   │   ├── queue/
+# │   │   │   ├── __init__.py
+# │   │   │   └── celery.py
+# │   │   │
+# │   │   └── vector_store/
+# │   │       ├── __init__.py
+# │   │       └── pgvector.py
+# │   │
+# │   └── workers/
+# │       ├── __init__.py
+# │       ├── document_tasks.py
+# │       ├── embedding_tasks.py
+# │       └── analysis_tasks.py
+# │
+# ├── migrations/
+# │   ├── versions/
+# │   └── env.py
+# │
+# ├── tests/
+# │   ├── conftest.py
+# │   ├── unit/
+# │   │   ├── test_auth.py
+# │   │   ├── test_documents.py
+# │   │   ├── test_chunking.py
+# │   │   ├── test_search.py
+# │   │   └── test_rag.py
+# │   │
+# │   └── integration/
+# │       ├── test_auth_api.py
+# │       ├── test_documents_api.py
+# │       └── test_search_api.py
+# │
+# ├── requirements.txt
+# ├── requirements-dev.txt
+# ├── pyproject.toml
+# ├── alembic.ini
+# ├── .env
+# └── .env.example

@@ -1,0 +1,30 @@
+:root {
+  /* Brand and Core Colors - Light */
+  --primary-navy: #172554;
+  --primary-accent: #4F46E5;
+  --primary-accent-hover: #4338CA;
+  --app-bg: #F8FAFC;
+  --card-bg: #FFFFFF;
+  --card-bg-subtle: #F1F5F9;
+  --primary-text: #0F172A;
+  --secondary-text: #64748B;
+  --muted-text: #94A3B8;
+  --border-color: #E2E8F0;
+  --border-subtle: #F1F5F9;
+  --header-bg: #FFFFFF;
+  --sidebar-bg: #FFFFFF;
+  --sidebar-hover: #F8FAFC;
+  --dropdown-bg: #FFFFFF;
+  --input-bg: #FFFFFF;
+
+  /* Feedback Colors */
+  --color-success: #16A34A;
+  --color-warning: #F59E0B;
+  --color-error: #DC2626;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+}
