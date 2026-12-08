@@ -7,7 +7,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.types import SafeVector
+from app.db.types import SafeVector
 from app.db.base import Base
 from app.ai.embeddings import BgeM3EmbeddingService, EmbeddingService
 from app.modules.chunks.models import DocumentChunk

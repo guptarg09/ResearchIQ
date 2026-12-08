@@ -4,12 +4,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.modules.rag.models import Conversation, ConversationMessage
+from app.modules.conversations.models import Conversation, ConversationMessage
 
 
-class RagRepository:
+class ConversationRepository:
     """
-    SQLAlchemy 2.0 repository managing tenant-isolated conversations and grounded messages.
+    SQLAlchemy 2.0 repository managing tenant-isolated conversations and persisted messages.
     Every read or delete enforces owner_id == user_id.
     """
 

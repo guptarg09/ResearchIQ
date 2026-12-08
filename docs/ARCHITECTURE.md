@@ -68,8 +68,9 @@ The architecture strictly decouples the client presentation layer, authenticatio
 | **Documents Module** | `app/modules/documents/` (router, schemas, models, repository, service, processors) | Complete feature package handling file upload, file validation, storage on disk, text extraction (PDF via `pypdf`, TXT/MD), metadata computation, download streaming, and deletion. |
 | **Chunks Module** | `app/modules/chunks/` (models, schemas, repository, service, chunkers) | Dedicated feature module segmenting normalized text into ordered, overlapping chunks via `RecursiveTextSplitter` and persisting them to `document_chunks`. |
 | **Search Module** | `app/modules/search/` (router, schemas, repository, service) | Executes project-scoped semantic vector searches using native pgvector cosine distance (`<=>`), strict project ownership enforcement, and citation response formatting. |
-| **AI Embedding Layer**| `app/ai/embeddings.py` | Offline BGE-M3 model inference producing 1024-dimensional normalized vectors on CPU, guarded by bounded concurrency semaphore. |
-| **Custom DB Types** | `app/core/types.py` | `SafeVector(TypeDecorator)` supporting native `pgvector.sqlalchemy.Vector(1024)` on PostgreSQL and JSON arrays on SQLite with strict 1024-dim validation and boolean rejection. |
+| **AI Embedding Layer**| `app/ai/embeddings/` (`base.py`, `bge_m3.py`, `factory.py`) | Offline BGE-M3 model inference producing 1024-dimensional normalized vectors on CPU, guarded by bounded concurrency semaphore. |
+| **Custom DB Types** | `app/db/types.py` | `SafeVector(TypeDecorator)` supporting native `pgvector.sqlalchemy.Vector(1024)` on PostgreSQL and JSON arrays on SQLite with strict 1024-dim validation and boolean rejection. |
+| **RAG, Conversations & Citations** | `app/modules/{rag,conversations,citations}/` | XML-bounded retrieval (`retriever.py`, `context_builder.py`, `prompt_builder.py`), citation guardrail (`citations/`), and persistent project conversations (`conversations/`). |
 | **Processors Sub-package**| `app/modules/documents/processors/` | Specialized content processing sub-package: dispatcher (`extraction.py`), normalizer (`normalizer.py`), and format parsers (`pdf.py`, `text.py`, `metadata.py`). |
 | **Schema Migrations** | `backend/migrations/` | Alembic environment maintaining linear, version-controlled schema revisions. |
 

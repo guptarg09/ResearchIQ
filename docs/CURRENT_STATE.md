@@ -1,9 +1,9 @@
 # ResearchIQ — Current Implementation State
 
 > **Status:** Verified Active State  
-> **Last Audit Date:** December 7, 2026  
-> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (146 passed in 36.24s)  
-> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 48 files), `npm run build` (successful Vite production bundle in 657ms), `node scripts/verify_app_shell.mjs` (39/39 passed)  
+> **Last Audit Date:** December 8, 2026  
+> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (146 passed in 51.17s across `tests/unit/` and `tests/integration/`)  
+> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 48 files), `npm run build` (successful Vite production bundle in 1.08s), `node scripts/verify_app_shell.mjs` (39/39 passed)  
 > **Related Documents:** [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | [ROADMAP.md](ROADMAP.md) | [TESTING.md](TESTING.md) | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 
 ---
@@ -133,9 +133,9 @@ The following features have been verified by executing the automated test suite 
 - **Cascading Deletion:** Deleting a project or document cascades through PostgreSQL foreign keys and automatically purges all child chunks.
 
 ### 1.6 Local Vector Embeddings & pgvector Integration (Milestone 5.3)
-- **Offline BGE-M3 Embedding Service:** `BgeM3EmbeddingService` in [app/ai/embeddings.py](file:///D:/ResearchIQ/backend/app/ai/embeddings.py) generates 1024-dimensional dense vectors using local cached weights (`BAAI/bge-m3`) with remote downloads strictly disabled (`local_files_only=True`) on CPU. Embeddings are L2-normalized unit vectors ($\|v\|_2 = 1.0$) for cosine similarity (`<=>`).
+- **Offline BGE-M3 Embedding Service:** `BgeM3EmbeddingService` in [app/ai/embeddings/](file:///D:/ResearchIQ/backend/app/ai/embeddings/__init__.py) generates 1024-dimensional dense vectors using local cached weights (`BAAI/bge-m3`) with remote downloads strictly disabled (`local_files_only=True`) on CPU. Embeddings are L2-normalized unit vectors ($\|v\|_2 = 1.0$) for cosine similarity (`<=>`).
 - **Bounded Concurrency Semaphore:** Model inference is guarded by a process-level `threading.Semaphore(settings.EMBEDDING_MAX_CONCURRENCY)` to prevent CPU thread starvation across simultaneous document uploads without requiring external queue infrastructure.
-- **Dual-Dialect `SafeVector` Type:** [app/core/types.py](file:///D:/ResearchIQ/backend/app/core/types.py) implements `SafeVector(TypeDecorator)`:
+- **Dual-Dialect `SafeVector` Type:** [app/db/types.py](file:///D:/ResearchIQ/backend/app/db/types.py) implements `SafeVector(TypeDecorator)`:
   - Under PostgreSQL: Maps to native `pgvector.sqlalchemy.Vector(1024)`.
   - Under SQLite: Serializes `list[float]` transparently to/from JSON for complete in-memory unit test isolation.
   - Strict Validation: Strictly rejects `bool` values (handling Python's `isinstance(True, int)` pitfall), non-finite numbers (`NaN`, `Inf`), overflow values, and incorrect dimensions. Explicitly raises `NotImplementedError` for unsupported database dialects.

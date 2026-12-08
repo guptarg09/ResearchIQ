@@ -116,4 +116,3 @@ class SafeVector(TypeDecorator):
             raise NotImplementedError(
                 f"SafeVector does not support result processing for dialect '{dialect.name}'"
             )
-

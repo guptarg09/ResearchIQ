@@ -17,6 +17,7 @@ from app.modules.users.models import User  # noqa: F401
 from app.modules.projects.models import Project  # noqa: F401
 from app.modules.documents.models import Document  # noqa: F401
 from app.modules.chunks.models import DocumentChunk  # noqa: F401
+from app.modules.conversations.models import Conversation, ConversationMessage  # noqa: F401
 
 
 @event.listens_for(Engine, "connect")

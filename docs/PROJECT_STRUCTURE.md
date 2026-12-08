@@ -152,15 +152,20 @@ D:\ResearchIQ\
     ├── tests/                          # Automated Pytest Test Suite
     │   ├── __init__.py                 # Test package marker
     │   ├── conftest.py                 # Global fixtures (SQLite in-memory DB, test client, mocks)
-    │   ├── test_main.py                # Health and root endpoint smoke tests
-    │   ├── test_auth_jwt.py            # JWKS ES256 authentication, caching, validation
-    │   ├── test_chunks.py              # Recursive chunker, page_number spans, persistence, cascading
-    │   ├── test_projects.py            # Project CRUD, validation, tenant isolation, cascading cleanup
-    │   ├── test_documents.py           # File upload, extraction, download, deletion, background tasks
-    │   ├── test_embeddings.py          # BGE-M3 dense embedding pipeline & batch generation
-    │   ├── test_rag.py                 # Grounded RAG synthesis, citation verification & conversations
-    │   ├── test_search.py              # Vector semantic search, HNSW cosine scoring, page_number
-    │   └── test_users.py               # Auth guards, local user auto-provisioning, race handling
+    │   ├── unit/                       # Pure unit & isolated service tests
+    │   │   ├── __init__.py
+    │   │   ├── test_auth_jwt.py        # JWKS ES256 authentication, caching, validation
+    │   │   ├── test_chunks.py          # Recursive chunker, page_number spans, persistence
+    │   │   ├── test_embeddings.py      # SafeVector dialect validation & BGE-M3 service
+    │   │   └── test_summarization.py   # Executive summary & extractive/LLM notes engine
+    │   └── integration/                # FastAPI endpoint & multi-module workflow tests
+    │       ├── __init__.py
+    │       ├── test_main.py            # Health and root endpoint smoke tests
+    │       ├── test_users.py           # Auth guards, local user auto-provisioning
+    │       ├── test_projects.py        # Project CRUD, validation, tenant isolation
+    │       ├── test_documents.py       # File upload, extraction, download, retry, deletion
+    │       ├── test_search.py          # Vector semantic search, HNSW scoring, page_number
+    │       └── test_rag.py             # Grounded RAG synthesis, citations & conversations
     │
     └── app/                            # FastAPI Application Code
         ├── __init__.py                 # Python package marker
@@ -180,7 +185,16 @@ D:\ResearchIQ\
         ├── db/                         # Database Engine & Session Factory
         │   ├── __init__.py
         │   ├── base.py                 # SQLAlchemy DeclarativeBase base class
-        │   └── session.py              # PostgreSQL Engine & SessionLocal session factory
+        │   ├── session.py              # PostgreSQL Engine & SessionLocal session factory
+        │   └── types.py                # Dual-dialect SafeVector SQLAlchemy column type
+        │
+        ├── ai/                         # AI Model Abstractions & Prompt Templates
+        │   ├── __init__.py
+        │   ├── notes.py                # Per-document study notes generation service
+        │   ├── summarizer.py           # Per-document executive summary generation service
+        │   ├── llm/                    # LLM client abstractions (base, local, openai, factory)
+        │   ├── embeddings/             # BGE-M3 offline embedding service (base, bge_m3, factory)
+        │   └── prompts/                # Structured XML RAG & summarization prompt builders
         │
         └── modules/                    # Domain Feature Modules (Fully Co-located per ADR-006)
             ├── users/
@@ -224,13 +238,27 @@ D:\ResearchIQ\
                     ├── __init__.py     # Public re-exports
                     └── recursive.py    # RecursiveTextSplitter with boundary preservation
             │
-            └── rag/                    # Citation-Grounded RAG & Conversations Module (Increment 2)
-                ├── __init__.py         # Package exports
-                ├── models.py           # Conversation & ConversationMessage ORM entities
-                ├── schemas.py          # RAG request/response & verified citation schemas
-                ├── repository.py       # Tenant-isolated conversation/message CRUD
-                ├── service.py          # XML context assembly, citation guardrail & turn persistence
-                └── router.py           # /rag/query & /conversations REST endpoints
+            ├── rag/                    # Citation-Grounded RAG Orchestration (Increment 2)
+            │   ├── __init__.py
+            │   ├── schemas.py          # RagQueryRequest & RagQueryResponse
+            │   ├── retriever.py        # Project-scoped semantic chunk retrieval
+            │   ├── context_builder.py  # XML source formatting & history helpers
+            │   ├── prompt_builder.py   # Prompt assembly helpers
+            │   ├── service.py          # Orchestration & atomic turn persistence
+            │   └── router.py           # POST /projects/{id}/rag/query
+            │
+            ├── conversations/          # Persistent Conversation Threads (Increment 2)
+            │   ├── __init__.py
+            │   ├── models.py           # Conversation & ConversationMessage ORM entities
+            │   ├── schemas.py          # Thread/message Pydantic schemas
+            │   ├── repository.py       # Tenant-isolated conversation/message persistence
+            │   ├── service.py          # Thread listing, lookup, and deletion orchestration
+            │   └── router.py           # /projects/{id}/conversations & /conversations/{id}
+            │
+            └── citations/              # Citation Verification Guardrails (Increment 2)
+                ├── __init__.py
+                ├── schemas.py          # RagCitation schema
+                └── service.py          # Deterministic chunk verification guardrail
 ```
 
 ### Local, Generated, and Sensitive Artifacts

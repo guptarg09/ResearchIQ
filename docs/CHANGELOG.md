@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hybrid lexical + vector search (`tsvector` + RRF) and personal Research Notes CRUD (Increment 3).
 - Multi-paper comparison and Knowledge Graph exploration (Increment 4).
 
+## [0.17.1] - 2026-12-08 — Backend Package & Test Structure Alignment
+
+### Changed
+- **Database Vector Type Relocation:** Moved `SafeVector` from `backend/app/core/types.py` to `backend/app/db/types.py`.
+- **AI Subpackage Modularization:** Split `backend/app/ai/llm.py` and `backend/app/ai/embeddings.py` into clean subpackages (`app/ai/llm/{base,local,openai,factory}.py`, `app/ai/embeddings/{base,bge_m3,factory}.py`, `app/ai/prompts/{research,summarization}.py`) with package `__init__.py` re-exports.
+- **Modular RAG Separation:** Separated `conversations/` (`models`, `schemas`, `repository`, `service`, `router`), `citations/` (`schemas`, `service`), and `rag/` (`retriever`, `context_builder`, `prompt_builder`, `schemas`, `service`, `router`) with zero schema or endpoint changes.
+- **Test Hierarchy:** Reorganized `backend/tests/` into `tests/unit/` (`test_auth_jwt.py`, `test_chunks.py`, `test_embeddings.py`, `test_summarization.py`) and `tests/integration/` (`test_main.py`, `test_users.py`, `test_projects.py`, `test_documents.py`, `test_search.py`, `test_rag.py`); `146` tests passing.
+
 ## [0.17.0] - 2026-12-07 — Core Grounded RAG & Persistent Conversations
 
 ### Added

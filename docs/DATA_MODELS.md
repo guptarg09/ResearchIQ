@@ -185,7 +185,7 @@ c2d7816d2353 (add page_number to document_chunks and HNSW index ix_document_chun
 ```
 
 ### 2.5 `Conversation` & `ConversationMessage` Models
-- **SQLAlchemy Classes:** `Conversation`, `ConversationMessage` in [backend/app/modules/rag/models.py](file:///d:/ResearchIQ/backend/app/modules/rag/models.py)
+- **SQLAlchemy Classes:** `Conversation`, `ConversationMessage` in [backend/app/modules/conversations/models.py](file:///d:/ResearchIQ/backend/app/modules/conversations/models.py)
 - **`conversations` Columns:** `id` (PK), `project_id` (`projects.id` ON DELETE CASCADE, Index), `owner_id` (`users.id` ON DELETE CASCADE, Index), `title` (`String(255)`), `created_at`, `updated_at`, composite index `ix_conversations_project_owner_updated`.
 - **`conversation_messages` Columns:** `id` (PK), `conversation_id` (`conversations.id` ON DELETE CASCADE, Index), `role` (`user` | `assistant`), `content` (`Text`), `citations` (`JSON` list of verified `{document_id, document_filename, chunk_id, chunk_index, page_number, similarity_score, excerpt}`), `created_at`, composite index `ix_conversation_messages_conversation_created`.
 

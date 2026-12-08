@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.conversations.router import router as conversations_router
 from app.modules.documents.router import router as documents_router
 from app.modules.projects.router import router as projects_router
 from app.modules.rag.router import router as rag_router
@@ -15,6 +16,7 @@ api_router.include_router(projects_router)
 api_router.include_router(documents_router)
 api_router.include_router(search_router)
 api_router.include_router(rag_router)
+api_router.include_router(conversations_router)
 
 # Alias for standard router naming convention
 router = api_router

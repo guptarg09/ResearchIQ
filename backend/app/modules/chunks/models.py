@@ -4,7 +4,7 @@ from typing import Any
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.types import SafeVector
+from app.db.types import SafeVector
 from app.db.base import Base
 
 

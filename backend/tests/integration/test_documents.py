@@ -315,7 +315,7 @@ def test_storage_isolation_keeps_development_storage_clean(
     from pathlib import Path
 
     dev_storage = (
-        Path(__file__).resolve().parents[1] / "storage" / "documents" / "1"
+        Path(__file__).resolve().parents[2] / "storage" / "documents" / "1"
     )
 
     file = io.BytesIO(b"Isolation verification content")

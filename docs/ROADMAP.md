@@ -41,7 +41,7 @@ When starting a new session on `D:\ResearchIQ`:
 - [x] **Milestone 1 — Ingestion & Chunking:** PDF/TXT/MD extraction, `RecursiveTextSplitter`, atomic transaction boundaries, processing lifecycle (`pending` -> `processing` -> `completed` | `failed`), and retry endpoint.
 - [x] **Milestone 2 — pgvector & BGE-M3 Embeddings:** `SafeVector(1024)` SQLAlchemy type, offline CPU `BgeM3EmbeddingService` with bounded concurrency semaphore, keyset backfill script (`backfill_embeddings.py`).
 - [x] **Milestone 3 — Semantic Search:** `POST /api/v1/projects/{project_id}/search` using `<=>` cosine distance, strict `404` tenant isolation, SQLite unit-test fallback.
-- [x] **Milestone 4 — Document Summary & Auto-Notes:** `backend/app/ai/llm.py`, `summarizer.py`, and `notes.py` generating per-document executive summaries and structured study notes during ingestion.
+- [x] **Milestone 4 — Document Summary & Auto-Notes:** `backend/app/ai/llm/`, `prompts/`, `summarizer.py`, and `notes.py` generating per-document executive summaries and structured study notes during ingestion.
 - [x] **Milestone 5 — Frontend Workspace:** React 19 + TypeScript + Vite 8 + Tailwind v4 SPA with Supabase Auth, `ProtectedRoute`, `AppLayout`, `Sidebar`, `Header`, `ProjectsPage`, `DocumentsPage`, `DocumentDetailPage`, `SearchPage`, `SettingsPage`.
 - [x] **Increment 1 (`v0.16.0`) — Pre-RAG Stabilization:**
   - Pinned `httpx==0.28.1` in `backend/requirements.txt`; dynamic `Path.home()` default for `BGE_M3_MODEL_PATH`; filename `\x00` sanitization; unused import cleanup.
@@ -57,8 +57,8 @@ When starting a new session on `D:\ResearchIQ`:
 **Goal:** Enable multi-document, citation-grounded AI research conversations scoped to a user's project, replacing the static roadmap view on `AIResearchPage.tsx`.
 
 ### Tasks
-- [x] **Task 2.1: Conversation & Citation Persistence Schema** (`backend/app/modules/rag/models.py`, migration `7fa8e486a10e`).
-- [x] **Task 2.2: RAG Context Assembler, Grounded Synthesis & Citation Verification** (`backend/app/ai/llm.py` `format_rag_context` + `generate_rag_answer`, `RagService` citation guardrail).
+- [x] **Task 2.1: Conversation & Citation Persistence Schema** (`backend/app/modules/conversations/models.py`, migration `7fa8e486a10e`).
+- [x] **Task 2.2: RAG Context Assembler, Grounded Synthesis & Citation Verification** (`backend/app/ai/prompts/research.py`, `app/modules/rag/{retriever,context_builder,prompt_builder,service}.py`, `app/modules/citations/`).
 - [x] **Task 2.3: Project-Scoped RAG API Endpoints & Automated Tests** (`/api/v1/projects/{project_id}/rag/query`, `/conversations`, `backend/tests/test_rag.py` — 6 new tests, 146 total passing).
 - [x] **Task 2.4: Frontend AI Research Chat UI** (`frontend/src/features/rag/{api.ts,hooks.ts}`, `frontend/src/pages/ai-research/AIResearchPage.tsx`).
 
@@ -93,7 +93,7 @@ When starting a new session on `D:\ResearchIQ`:
 ### Tasks
 - [ ] **Task 4.1: Multi-Paper Comparison Workflow**
   - Implement `POST /api/v1/projects/{project_id}/compare` accepting 2–5 `document_ids` and an optional focus dimension (methodology, datasets, metrics, limitations).
-  - Synthesize a structured comparison payload with per-paper citation links via `app/ai/llm.py`.
+  - Synthesize a structured comparison payload with per-paper citation links via `app/ai/llm/`.
   - Add multi-select paper comparison UI entry point in `DocumentsPage.tsx` / `AIResearchPage.tsx`.
 - [ ] **Task 4.2: Knowledge Graph Storage ADR & Concept Extraction**
   - Write an Architecture Decision Record in [DECISIONS.md](DECISIONS.md) evaluating PostgreSQL relational/JSON entity-edge tables vs Neo4j before provisioning any extra infrastructure.

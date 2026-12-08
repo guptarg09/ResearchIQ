@@ -15,8 +15,8 @@ from app.ai.llm import (
 )
 from app.core.security import AuthenticatedUser
 from app.modules.chunks.models import DocumentChunk
+from app.modules.conversations.models import ConversationMessage
 from app.modules.documents.models import Document
-from app.modules.rag.models import ConversationMessage
 from app.modules.rag import service as rag_service_module
 from app.modules.search import service as search_service_module
 
