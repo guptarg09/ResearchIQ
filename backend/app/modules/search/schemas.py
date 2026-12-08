@@ -34,6 +34,7 @@ class SearchResultItem(BaseModel):
     document_id: int = Field(..., description="Parent document primary key ID")
     document_filename: str = Field(..., description="Original filename of the source document")
     chunk_index: int = Field(..., ge=0, description="Sequential index of the chunk within the document")
+    page_number: int | None = Field(default=None, ge=1, description="Source 1-based page number if available")
     content: str = Field(..., description="Text content of the chunk")
     character_count: int = Field(..., ge=1, description="Total characters in content")
     chunk_metadata: dict[str, Any] | None = Field(

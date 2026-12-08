@@ -612,3 +612,55 @@ def test_concurrent_workers_cannot_both_claim_and_replace_document(client, auth_
 
     worker_2_res = DocumentService.process_document_task(doc_id, force=False)
     assert worker_2_res is None
+
+
+def test_multipage_pdf_assigns_chunk_page_numbers(client, auth_user_a, db_session):
+    """Multi-page PDF extraction tracks 1-based page spans and persists chunk page_number."""
+    from reportlab.pdfgen import canvas
+    from app.modules.documents.processors.extraction import process_document_content
+    from app.modules.documents.processors.pdf import extract_pdf_pages
+
+    pdf_buffer = io.BytesIO()
+    c = canvas.Canvas(pdf_buffer)
+    c.drawString(72, 720, "Page one introduction text about transformer attention mechanisms. " * 20)
+    c.showPage()
+    c.drawString(72, 720, "Page two experimental evaluation and ablation findings. " * 20)
+    c.showPage()
+    c.save()
+    pdf_bytes = pdf_buffer.getvalue()
+
+    extracted_text, page_count, page_spans = extract_pdf_pages(pdf_bytes)
+    assert page_count == 2
+    assert len(page_spans) == 2
+    assert [span[0] for span in page_spans] == [1, 2]
+
+    extraction = process_document_content(pdf_bytes, "multipage.pdf")
+    assert extraction.page_count == 2
+    assert extraction.page_spans == page_spans
+
+    prepared = ChunkService.prepare_chunks(
+        extraction.text,
+        chunk_size=350,
+        chunk_overlap=30,
+        page_spans=extraction.page_spans,
+    )
+    assert len(prepared) >= 2
+    assert any(chunk.page_number == 1 for chunk in prepared)
+    assert any(chunk.page_number == 2 for chunk in prepared)
+
+    proj_res = client.post("/api/v1/projects/", json={"name": "PDF Page Project"}, headers=auth_user_a)
+    project_id = proj_res.json()["id"]
+    upload_res = client.post(
+        f"/api/v1/projects/{project_id}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("multipage.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
+    )
+    assert upload_res.status_code == 201
+    doc_id = upload_res.json()["id"]
+
+    chunks = ChunkRepository.get_by_document_id(db_session, doc_id)
+    assert len(chunks) >= 2
+    assert chunks[0].page_number == 1
+    assert chunks[0].chunk_metadata["page_number"] == 1
+    assert any(c.page_number == 2 and c.chunk_metadata["page_number"] == 2 for c in chunks)
+

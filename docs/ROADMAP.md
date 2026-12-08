@@ -1,236 +1,119 @@
-# ResearchIQ — Development Roadmap
+# ResearchIQ — Development Roadmap & Milestone Tracker
 
-> **Status:** Active Planning Document  
-> **Prioritization:** Strict Dependency-Aware Sequence  
-> **Related Documents:** [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | [CURRENT_STATE.md](CURRENT_STATE.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
+> **Status:** Active Execution Plan & Session Resume Pointer  
+> **Last Updated:** December 7, 2026  
+> **Current Baseline:** **Increment 2 Complete (`v0.17.0`, uncommitted on `master`)** — Alembic Head `7fa8e486a10e`  
+> **Related Documents:** [CURRENT_STATE.md](CURRENT_STATE.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [DATA_MODELS.md](DATA_MODELS.md) | [API_REFERENCE.md](API_REFERENCE.md)
 
 ---
 
-## Roadmap Overview
+## Next Session Quick-Start (Read First)
 
-This roadmap defines the engineering milestones required to evolve ResearchIQ from its current state (working Document Ingestion) into a full-fledged AI Research System with semantic search, citation-grounded RAG, and paper comparison.
+When starting a new session on `D:\ResearchIQ`:
+1. Follow [AGENTS.md](../AGENTS.md) Step 1–6 (`git status`, docs inspection, cross-check).
+2. **Check Working Tree First:** Increments 1–2 (`v0.16.0`–`v0.17.0`) changes may still be uncommitted on `master`. Verify `git status --short` and confirm `.gitignore` state (`git diff .gitignore`) before creating a commit or starting new code edits.
+3. **Resume Point:** Start at **Increment 3 — Hybrid Search (`tsvector` + RRF) & Personal Research Notes CRUD** (Task 3.1 onward). Propose the Increment 3 pre-implementation plan per [AGENTS.md](../AGENTS.md) Step 8 and wait for user approval before coding.
 
-Milestones are sequenced by strict dependencies:
+---
+
+## Progress Overview
+
 ```text
-Milestone 0: Foundation, Tooling & Test Hardening
-     ↓
-Milestone 1: Document Chunking Pipeline
-     ↓
-Milestone 2: pgvector & Vector Embeddings
-     ↓
-Milestone 3: Semantic & Hybrid Search
-     ↓
-Milestone 4: Grounded RAG & Citation Engine
-     ↓
-Milestone 5: Asynchronous Background Processing
-     ↓
-Milestone 6: Web Frontend Application
-     ↓
-Milestone 7: Advanced Synthesis & Knowledge Graph
+[x] Milestone 0: Foundation, Tooling & Test Hardening
+[x] Milestone 1: Document Chunking Pipeline (Chunks + Transaction Atomicity)
+[x] Milestone 2: pgvector & Local BGE-M3 Vector Embeddings (SafeVector + Backfill)
+[x] Milestone 3: Semantic Vector Search Engine (PostgreSQL <=> + Citations)
+[x] Milestone 4: Summarization & Study Notes Generation (Per-Document AI Pipeline)
+[x] Milestone 5: Frontend Foundation, Auth, App Shell & Core Workspace Pages
+[x] Increment 1 (v0.16.0): Pre-RAG Stabilization, PDF page_number & HNSW Index
+[x] Increment 2 (v0.17.0): Core Grounded RAG & Persistent Conversations
+───────────────────────────────────────────────────────────────────────────
+[ ] Increment 3 [NEXT UP]: Hybrid Search (tsvector + RRF) & Personal Research Notes CRUD
+[ ] Increment 4: Multi-Paper Comparison & Exploratory Knowledge Graph
+[ ] Increment 5: E2E Testing, Production Hardening & Operations
 ```
 
 ---
 
-## Milestone 0: Foundation, Tooling & Test Hardening
+## Completed Foundation (Verified State as of `v0.16.0`)
 
-**Goal:** Eliminate existing technical debt and ensure safe, isolated development before introducing complex AI features.
-
-### Tasks:
-- [ ] **Task 0.1: Git Repository Initialization & Ignore Rules**
-  - Initialize Git repository (`git init`).
-  - Update `.gitignore` to explicitly ignore `details/`, `storage/`, `.env`, `.venv/`, and `.pytest_cache/`.
-  - Create `.env.example` with documented environment variable keys.
-- [ ] **Task 0.2: Fix Requirements Encoding & Missing Dependencies**
-  - Re-save `backend/requirements.txt` in standard `UTF-8` format.
-  - Pin missing runtime packages: `supabase==2.32.0`, `httpx==0.28.1`, `PyJWT==2.15.1`, `email-validator==2.3.0`.
-  - Pin test packages: `pytest==9.1.1`.
-- [ ] **Task 0.3: Test Storage Isolation Fixture**
-  - In `backend/tests/conftest.py`, create an autouse fixture using pytest's `tmp_path` to redirect `DocumentService.get_storage_path` to a temporary directory.
-  - Clean up existing 55 leftover test files inside `backend/storage/documents/1/`.
-  - Validate that running `pytest` leaves zero files in `backend/storage/`.
-- [ ] **Task 0.4: Centralize Configuration & Fix Model Deprecations**
-  - Create `backend/app/core/config.py` consolidating `Settings` for database and Supabase.
-  - Replace deprecated `datetime.utcnow()` in all models with `datetime.now(timezone.utc)` to clear 80 pytest warnings.
-  - Add `CORSMiddleware` to `backend/app/main.py`.
-
-**Completion Criteria:**
-- Test suite passes with 0 warnings.
-- Running tests generates zero disk artifacts in `backend/storage/`.
-- Fresh virtual environment installs dependencies cleanly from `requirements.txt`.
+- [x] **Milestone 0 — Foundation & Isolation:** Git baseline (`5275b8c`), centralized `Settings` ([config.py](../backend/app/core/config.py)), CORS middleware, UTC timezone-aware timestamps, and `tmp_path` test storage isolation.
+- [x] **Milestone 1 — Ingestion & Chunking:** PDF/TXT/MD extraction, `RecursiveTextSplitter`, atomic transaction boundaries, processing lifecycle (`pending` -> `processing` -> `completed` | `failed`), and retry endpoint.
+- [x] **Milestone 2 — pgvector & BGE-M3 Embeddings:** `SafeVector(1024)` SQLAlchemy type, offline CPU `BgeM3EmbeddingService` with bounded concurrency semaphore, keyset backfill script (`backfill_embeddings.py`).
+- [x] **Milestone 3 — Semantic Search:** `POST /api/v1/projects/{project_id}/search` using `<=>` cosine distance, strict `404` tenant isolation, SQLite unit-test fallback.
+- [x] **Milestone 4 — Document Summary & Auto-Notes:** `backend/app/ai/llm.py`, `summarizer.py`, and `notes.py` generating per-document executive summaries and structured study notes during ingestion.
+- [x] **Milestone 5 — Frontend Workspace:** React 19 + TypeScript + Vite 8 + Tailwind v4 SPA with Supabase Auth, `ProtectedRoute`, `AppLayout`, `Sidebar`, `Header`, `ProjectsPage`, `DocumentsPage`, `DocumentDetailPage`, `SearchPage`, `SettingsPage`.
+- [x] **Increment 1 (`v0.16.0`) — Pre-RAG Stabilization:**
+  - Pinned `httpx==0.28.1` in `backend/requirements.txt`; dynamic `Path.home()` default for `BGE_M3_MODEL_PATH`; filename `\x00` sanitization; unused import cleanup.
+  - End-to-end 1-based `page_number` extraction spans (`extract_pdf_pages`) -> chunk persistence (`document_chunks.page_number`) -> search results -> `SearchPage.tsx` `Page X` badges & `?q=` auto-search.
+  - Alembic migration `c2d7816d2353` adding `page_number` and `ix_document_chunks_embedding_hnsw` (`USING hnsw (embedding vector_cosine_ops)`), plus `CREATE EXTENSION IF NOT EXISTS vector` guard in `9b11144099ae`.
+  - Frontend `ApiError extends Error` propagation, authenticated Blob download (`documentsApi.downloadDocument`), and removal of placeholder user/storage UI data.
+  - **Last Verified Test Counts:** `140 passed` (`pytest`), `oxlint` 0 errors/warnings, `tsc -b && vite build` clean, `39/39` passing in `verify_app_shell.mjs`.
 
 ---
 
-## Milestone 1: Document Chunking Pipeline (Completed — Milestone 4)
+## Increment 2: Core Grounded RAG & Persistent Conversations `[COMPLETED — v0.17.0]`
 
-**Goal:** Break extracted document text into semantically coherent, overlapping chunks ready for vector embedding.
+**Goal:** Enable multi-document, citation-grounded AI research conversations scoped to a user's project, replacing the static roadmap view on `AIResearchPage.tsx`.
 
-### Tasks:
-- [x] **Task 1.1: Document Chunk Data Model**
-  - Created `DocumentChunk` SQLAlchemy model in `backend/app/modules/chunks/models.py` (`document_chunks` table):
-    - `id`: Primary key (Integer)
-    - `document_id`: Foreign key -> `documents.id` (CASCADE)
-    - `chunk_index`: Integer order index within document
-    - `content`: Text content of the chunk
-    - `character_count`: Character count
-    - `metadata`: JSON positional offsets (`start_char_idx`, `end_char_idx`)
-    - `created_at`: Timezone-aware timestamp
-  - Unique constraint on `(document_id, chunk_index)`.
-  - Generated and applied Alembic migration `13b084f768d2`.
-- [x] **Task 1.2: Text Chunking Strategy**
-  - Implemented `RecursiveTextSplitter` in `backend/app/modules/chunks/chunkers/recursive.py`:
-    - Configurable chunk size (default 1000 characters) and overlap (default 200 characters).
-    - Paragraph (`\n\n`), line (`\n`), sentence (`. `, `! `, `? `, `; `), and word (` `) boundary preservation.
-    - Zero external dependencies.
-- [x] **Task 1.3: Document Ingestion Pipeline Integration**
-  - Trigger chunk creation automatically upon successful document text extraction in `DocumentService.process_document_task`.
-  - Atomically replaces existing chunks on retry to prevent duplicates.
-  - Failure during chunking marks document as `failed` and prevents false completion.
-- [x] **Task 1.4: Chunking Automated Unit & Integration Tests**
-  - Comprehensive tests in `backend/tests/test_chunks.py` (15 passing tests):
-    - Edge cases: empty, whitespace-only, short doc, single-chunk, multi-chunk.
-    - Overlap correctness and boundary preservation.
-    - Unicode and multilingual text.
-    - Config guards against invalid chunk size and overlap.
-    - Determinism, retry replacement, and cascading deletion.
-
-**Completion Criteria:**
-- Uploading a PDF generates ordered, non-empty chunks linked to the document and project.
-- Deleting a document or project cascades and deletes all associated chunks.
-- Comprehensive test coverage with all tests passing.
+### Tasks
+- [x] **Task 2.1: Conversation & Citation Persistence Schema** (`backend/app/modules/rag/models.py`, migration `7fa8e486a10e`).
+- [x] **Task 2.2: RAG Context Assembler, Grounded Synthesis & Citation Verification** (`backend/app/ai/llm.py` `format_rag_context` + `generate_rag_answer`, `RagService` citation guardrail).
+- [x] **Task 2.3: Project-Scoped RAG API Endpoints & Automated Tests** (`/api/v1/projects/{project_id}/rag/query`, `/conversations`, `backend/tests/test_rag.py` — 6 new tests, 146 total passing).
+- [x] **Task 2.4: Frontend AI Research Chat UI** (`frontend/src/features/rag/{api.ts,hooks.ts}`, `frontend/src/pages/ai-research/AIResearchPage.tsx`).
 
 ---
 
-## Milestone 2: pgvector & Vector Embeddings
+## Increment 3: Hybrid Search & Personal Research Notes CRUD `[NEXT UP]`
 
-**Goal:** Enable vector capabilities in PostgreSQL and generate dense embeddings for document chunks.
+**Goal:** Improve retrieval precision on exact technical terms/acronyms and replace the `/notes` route `PlaceholderView` with persistent user research notebooks.
 
-### Tasks:
-- [ ] **Task 2.1: pgvector Migration**
-  - Install `pgvector` in PostgreSQL and create an Alembic migration to enable the extension:
-    ```sql
-    CREATE EXTENSION IF NOT EXISTS vector;
-    ```
-  - Add `embedding` column to `chunks` table: `Mapped[list[float]] = mapped_column(Vector(1536))`.
-  - Add HNSW index on `embedding` with cosine distance operator class (`vector_cosine_ops`).
-- [ ] **Task 2.2: Embedding Service Client**
-  - Create provider-agnostic embedding client interface in `backend/app/ai/embeddings/`.
-  - Implement OpenAI `text-embedding-3-small` client with batch processing.
-  - Add mock embedding provider for tests (generates zero/deterministic vectors without paid API calls).
-- [ ] **Task 2.3: Automatic Embedding Generation**
-  - Orchestrate embedding generation during document ingestion immediately after chunking.
-  - Persist vector representations in the database.
-- [ ] **Task 2.4: Embedding Tests**
-  - Test embedding dimension validation (1536 floats).
-  - Verify graceful handling of embedding API failures (marks chunks as un-embedded without losing extracted text).
+### Tasks
+- [ ] **Task 3.1: Hybrid Search (`tsvector` + Reciprocal Rank Fusion)**
+  - Add generated/indexed `tsv` (`tsvector`) column + GIN index on `document_chunks.content` via Alembic migration.
+  - Update `SearchRepository` with an optional hybrid retrieval mode combining dense pgvector `<=>` ranking and PostgreSQL full-text ranking via RRF (`1 / (k + rank)`), preserving SQLite test parity.
+  - Add mode selector (`Hybrid` / `Semantic`) and score breakdown in [SearchPage.tsx](../frontend/src/pages/search/SearchPage.tsx) if helpful.
+- [ ] **Task 3.2: Personal Research Notes Backend (`backend/app/modules/notes/`)**
+  - Implement `ResearchNote` model (`id`, `project_id`, `owner_id`, optional `document_id`, `title`, `content` markdown, `tags` JSON, `created_at`, `updated_at`) + Alembic migration.
+  - Expose CRUD endpoints under `/api/v1/projects/{project_id}/notes` and `/api/v1/notes/{note_id}` with strict `404` tenant isolation and `backend/tests/test_notes.py`.
+- [ ] **Task 3.3: Notes Explorer & Editor UI**
+  - Create `frontend/src/pages/notes/NotesPage.tsx` + `frontend/src/features/notes/api.ts` and replace `PlaceholderView` on `/notes` in [router.tsx](../frontend/src/app/router.tsx).
+  - Support creating, editing, deleting, searching notes, and saving RAG answers/document excerpts directly as notes.
 
-**Completion Criteria:**
-- Ingested documents have all chunks populated with 1536-dimensional embeddings.
-- In-memory SQLite test suite uses mock vectors without requiring an OpenAI API key.
+### Completion Criteria
+- Exact keyword queries (acronyms, author names, formulas) rank accurately alongside semantic queries.
+- Users can create, edit, filter, and delete project-scoped notes backed by PostgreSQL.
 
 ---
 
-## Milestone 3: Semantic & Hybrid Search
+## Increment 4: Multi-Paper Comparison & Exploratory Knowledge Graph
 
-**Goal:** Provide high-speed vector similarity and keyword search across project research literature.
+**Goal:** Enable higher-level literature synthesis across multiple papers and turn [KnowledgeGraphPage.tsx](../frontend/src/pages/knowledge-graph/KnowledgeGraphPage.tsx) into an interactive concept explorer.
 
-### Tasks:
-- [ ] **Task 3.1: Cosine Similarity Vector Search Endpoint**
-  - Implement `POST /api/v1/projects/{project_id}/search`.
-  - Embed search query on-the-fly and execute nearest-neighbor query in PostgreSQL:
-    ```sql
-    SELECT * FROM document_chunks 
-    WHERE project_id = :project_id AND owner_id = :owner_id
-    ORDER BY embedding <=> :query_embedding 
-    LIMIT :top_k;
-    ```
-- [ ] **Task 3.2: Hybrid Ranking (Vector + BM25 Full-Text)**
-  - Integrate PostgreSQL full-text search (`tsvector` / `tsquery`) for exact keyword matches.
-  - Implement Reciprocal Rank Fusion (RRF) to combine dense vector scores and sparse keyword scores.
-- [ ] **Task 3.3: Strict Tenant Isolation on Search**
-  - Security tests confirming a user cannot retrieve search results from another user's project, even with matching query terms.
+### Tasks
+- [ ] **Task 4.1: Multi-Paper Comparison Workflow**
+  - Implement `POST /api/v1/projects/{project_id}/compare` accepting 2–5 `document_ids` and an optional focus dimension (methodology, datasets, metrics, limitations).
+  - Synthesize a structured comparison payload with per-paper citation links via `app/ai/llm.py`.
+  - Add multi-select paper comparison UI entry point in `DocumentsPage.tsx` / `AIResearchPage.tsx`.
+- [ ] **Task 4.2: Knowledge Graph Storage ADR & Concept Extraction**
+  - Write an Architecture Decision Record in [DECISIONS.md](DECISIONS.md) evaluating PostgreSQL relational/JSON entity-edge tables vs Neo4j before provisioning any extra infrastructure.
+  - Implement `backend/app/modules/graph/` extracting key concepts, methods, and cross-document relationships with source document references.
+- [ ] **Task 4.3: Interactive Knowledge Graph Frontend**
+  - Replace the roadmap banner in [KnowledgeGraphPage.tsx](../frontend/src/pages/knowledge-graph/KnowledgeGraphPage.tsx) with an interactive project graph viewer (filtering by document/concept and opening linked papers).
 
-**Completion Criteria:**
-- Querying a research concept returns the top-5 most semantically relevant chunks across uploaded documents.
-- Search response includes document filename, page number, similarity score, and excerpt.
+### Completion Criteria
+- Users can compare 2+ papers side-by-side with grounded differences and inspect concept relationships across a project.
 
 ---
 
-## Milestone 4: Grounded RAG & Citation Engine
+## Increment 5: End-to-End Verification & Production Hardening
 
-**Goal:** Generate synthesized, evidence-backed answers to research questions with verifiable page citations.
+**Goal:** Close operational gaps identified in [CURRENT_STATE.md](CURRENT_STATE.md) Section 6 before public deployment.
 
-### Tasks:
-- [ ] **Task 4.1: RAG Context Assembler & Prompt Builder**
-  - Retrieve top-k chunks from search engine.
-  - Assemble context within token budget limits, formatted with clear XML document boundaries:
-    ```xml
-    <context>
-      <document name="attention.pdf" page="3">Chunk text...</document>
-    </context>
-    ```
-  - Construct system prompt strictly enforcing grounding and citation rules.
-- [ ] **Task 4.2: LLM Completion Integration**
-  - Implement LLM completion provider in `backend/app/ai/llm/` supporting OpenAI `gpt-4o-mini` / `gpt-4o`.
-  - Expose `POST /api/v1/projects/{project_id}/rag/query`.
-- [ ] **Task 4.3: Citation Verification**
-  - Parse generated response to ensure every claim references a valid document and page number.
-  - Return structured response: `{ "answer": "...", "citations": [...] }`.
-- [ ] **Task 4.4: RAG Automated Tests**
-  - Mock LLM responses to test context formatting, citation parsing, and error handling.
-  - Verify prompt injection defense tests (document containing malicious instructions does not override system rules).
-
-**Completion Criteria:**
-- RAG queries return answers with inline citations.
-- System refuses to answer when relevant context is absent from uploaded papers.
-
----
-
-## Milestone 5: Asynchronous Background Processing
-
-**Goal:** Offload heavy PDF extraction and embedding generation to background workers to prevent blocking API request workers.
-
-### Tasks:
-- [x] **Task 5.1: Background Ingestion Strategy (Completed via ADR-008)**
-  - Evaluated FastAPI `BackgroundTasks` vs RQ vs Celery; accepted ADR-008 Option 1.
-  - Document ingestion endpoint returns `201 Created` with status `pending`.
-  - Implemented atomic processing lifecycle: `pending` -> `processing` -> `completed` | `failed`.
-  - Added failure diagnostics (`error_message`, `processing_attempts`, `last_processed_at`) and retry endpoint (`POST /api/v1/documents/{id}/retry`).
-- [ ] **Task 5.2: Distributed Worker Scaling (Deferred to Multi-Node Deployment)**
-  - If and when multi-node horizontal scaling is required, transition background worker calls from in-process `BackgroundTasks` to RQ + Redis/Valkey broker.
-
----
-
-## Milestone 6: Web Frontend Application
-
-**Goal:** Deliver a modern, high-performance web interface for the research platform.
-
-### Tasks:
-- [ ] **Task 6.1: Project Setup & Design System**
-  - Initialize React / Vite application.
-  - Implement design tokens, typography, dark mode, and responsive layout.
-- [ ] **Task 6.2: Authentication & Project Dashboard**
-  - Supabase Auth login/signup UI.
-  - Project listing, creation, and deletion workspace.
-- [ ] **Task 6.3: Document Manager & PDF Reader**
-  - Drag-and-drop document upload zone.
-  - Split-pane PDF viewer with extracted text and chunk highlights.
-- [ ] **Task 6.4: Interactive RAG Research Chat**
-  - Chat panel with streaming responses.
-  - Interactive citation badges that open the source PDF to the exact cited page.
-
----
-
-## Milestone 7: Advanced Synthesis & Knowledge Graph
-
-**Goal:** Advanced research tools for multi-paper comparison and cross-literature knowledge mapping.
-
-### Tasks:
-- [ ] **Task 7.1: Multi-Paper Summarization & Comparison**
-  - Automated single-paper executive summaries.
-  - Side-by-side comparison tables across selected papers (`POST /projects/{id}/compare`).
-- [ ] **Task 7.2: Research Notes Module**
-  - Project-scoped research notebook saving synthesis notes with citation links.
-- [ ] **Task 7.3: Exploratory Knowledge Graph**
-  - Entity and concept extraction across project documents.
-  - Graph database evaluation (Neo4j vs PostgreSQL relational graph modeling).
-  - Graph visualization component.
+### Tasks
+- [ ] **Task 5.1: Live Browser E2E Verification**
+  - Automate full-stack smoke tests against Uvicorn + Vite + PostgreSQL covering Auth -> Upload PDF -> Search (`Page X`) -> Download -> RAG Chat -> Notes.
+- [ ] **Task 5.2: Observability, Rate Limiting & Readiness**
+  - Structured JSON logging with request correlation IDs, per-user upload/query rate limiting, `/health/ready` DB/pgvector probe, and storage quota tracking (`storage_used_bytes` query surfaced in Sidebar/Settings).
+- [ ] **Task 5.3: Deployment & Worker Scaling Path**
+  - Production `Dockerfile` / Compose manifests, reverse-proxy config, and documented transition path from FastAPI `BackgroundTasks` to RQ + Valkey/Redis if multi-node scaling is required (per ADR-008).

@@ -135,25 +135,32 @@ D:\ResearchIQ\
     │   ├── env.py                      # Migration runtime script connecting SQLAlchemy models
     │   ├── README                      # Alembic environment notes
     │   ├── script.py.mako              # Template for newly generated migration revisions
-    │   └── versions/                   # Chronological migration revisions (6 linear versions)
+    │   └── versions/                   # Chronological migration revisions (9 linear versions)
     │       ├── 55a74566852c_create_users_table.py
     │       ├── 064e8f10a9af_add_supabase_user_identity.py
     │       ├── 04ecc919e24c_create_projects_table.py
     │       ├── 0a164dc7a4cc_create_documents_table.py
     │       ├── 809719f789d0_add_document_processing_lifecycle_and_.py
-    │       └── 13b084f768d2_create_document_chunks_table.py
+    │       ├── 13b084f768d2_create_document_chunks_table.py
+    │       ├── 9b11144099ae_add_embedding_to_document_chunks.py
+    │       ├── c2d7816d2353_add_chunk_page_number_and_hnsw_index.py
+    │       └── 7fa8e486a10e_add_conversations_and_messages_tables.py
     │
     ├── storage/                        # Local Physical File Storage
     │   └── documents/                  # Uploaded document files sandboxed by project_id
     │
-    ├── tests/                          # Automated Pytest Test Suite (102 passing tests)
+    ├── tests/                          # Automated Pytest Test Suite
     │   ├── __init__.py                 # Test package marker
     │   ├── conftest.py                 # Global fixtures (SQLite in-memory DB, test client, mocks)
-    │   ├── test_auth_jwt.py            # 21 tests: JWKS ES256 authentication, caching, validation
-    │   ├── test_chunks.py              # 15 tests: Recursive chunker, boundaries, persistence, cascading
-    │   ├── test_projects.py            # 15 tests: Project CRUD, validation, tenant isolation, cascading cleanup
-    │   ├── test_documents.py           # 43 tests: File upload, extraction, download, deletion, background tasks
-    │   └── test_users.py               # 8 tests: Auth guards, local user auto-provisioning, race handling
+    │   ├── test_main.py                # Health and root endpoint smoke tests
+    │   ├── test_auth_jwt.py            # JWKS ES256 authentication, caching, validation
+    │   ├── test_chunks.py              # Recursive chunker, page_number spans, persistence, cascading
+    │   ├── test_projects.py            # Project CRUD, validation, tenant isolation, cascading cleanup
+    │   ├── test_documents.py           # File upload, extraction, download, deletion, background tasks
+    │   ├── test_embeddings.py          # BGE-M3 dense embedding pipeline & batch generation
+    │   ├── test_rag.py                 # Grounded RAG synthesis, citation verification & conversations
+    │   ├── test_search.py              # Vector semantic search, HNSW cosine scoring, page_number
+    │   └── test_users.py               # Auth guards, local user auto-provisioning, race handling
     │
     └── app/                            # FastAPI Application Code
         ├── __init__.py                 # Python package marker
@@ -216,6 +223,14 @@ D:\ResearchIQ\
                 └── chunkers/           # Specialized segmentation subpackage
                     ├── __init__.py     # Public re-exports
                     └── recursive.py    # RecursiveTextSplitter with boundary preservation
+            │
+            └── rag/                    # Citation-Grounded RAG & Conversations Module (Increment 2)
+                ├── __init__.py         # Package exports
+                ├── models.py           # Conversation & ConversationMessage ORM entities
+                ├── schemas.py          # RAG request/response & verified citation schemas
+                ├── repository.py       # Tenant-isolated conversation/message CRUD
+                ├── service.py          # XML context assembly, citation guardrail & turn persistence
+                └── router.py           # /rag/query & /conversations REST endpoints
 ```
 
 ### Local, Generated, and Sensitive Artifacts

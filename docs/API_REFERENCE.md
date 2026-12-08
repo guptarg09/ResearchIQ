@@ -322,6 +322,8 @@ Authorization: Bearer <supabase_access_token>
 - **Response (200 OK):**
   ```json
   {
+    "query": "How do Transformers enable parallelization?",
+    "project_id": 1,
     "total_results": 1,
     "results": [
       {
@@ -329,11 +331,13 @@ Authorization: Bearer <supabase_access_token>
         "document_filename": "attention_is_all_you_need.pdf",
         "chunk_id": 142,
         "chunk_index": 3,
+        "page_number": 4,
         "content": "The Transformer allows for significantly more parallelization and can reach a new state of the art...",
         "character_count": 982,
         "metadata": {
           "start_char_idx": 3020,
-          "end_char_idx": 4002
+          "end_char_idx": 4002,
+          "page_number": 4
         },
         "similarity_score": 0.8421
       }
@@ -348,11 +352,34 @@ Authorization: Bearer <supabase_access_token>
 
 ---
 
-## 7. Planned Endpoints (Not Yet Implemented)
+## 7. Grounded RAG & Conversations Endpoints (`/api/v1`)
 
-The following endpoints are specified in the roadmap for Milestones 1–7:
+All RAG and conversation endpoints require valid Bearer JWT authentication and enforce `owner_id == current_user.id` (`404 Not Found` for nonexistent or unauthorized resources).
 
-- `GET /api/v1/documents/{document_id}/chunks` — Retrieve text chunks generated from a document. *(Planned - Milestone 1)*
-- `POST /api/v1/projects/{project_id}/rag/query` — Grounded Q&A generating answers with page citations. *(Planned - Milestone 4)*
-- `POST /api/v1/projects/{project_id}/compare` — Multi-paper side-by-side comparison matrix. *(Planned - Milestone 7)*
-- `POST /api/v1/projects/{project_id}/notes` — Create research synthesis notes. *(Planned - Milestone 7)*
+### 7.1 `POST /api/v1/projects/{project_id}/rag/query`
+- **Purpose:** Executes project-scoped semantic retrieval, XML-bounded grounded LLM synthesis, deterministic citation verification against retrieved chunks, and atomic persistence of user + assistant messages.
+- **Request Body:**
+  ```json
+  {
+    "query": "How does multi-head attention work?",
+    "conversation_id": 12,
+    "top_k": 6
+  }
+  ```
+- **Response (`200 OK`):** Returns `conversation_id`, `project_id`, `query`, `answer`, `grounded` (`boolean`), `citations` (`[{document_id, document_filename, chunk_id, chunk_index, page_number, similarity_score, excerpt}]`), `retrieved_chunks_count`, `user_message`, and `assistant_message`.
+
+### 7.2 Conversation Management
+- `GET /api/v1/projects/{project_id}/conversations` — List conversations ordered by `updated_at DESC` with `message_count`.
+- `POST /api/v1/projects/{project_id}/conversations` (`201 Created`) — Explicitly initialize a titled conversation thread.
+- `GET /api/v1/conversations/{conversation_id}` — Fetch thread metadata and ordered message history with verified citations.
+- `DELETE /api/v1/conversations/{conversation_id}` (`204 No Content`) — Delete a thread and cascade-remove all messages.
+
+---
+
+## 8. Planned Endpoints (Not Yet Implemented)
+
+The following endpoints are specified in [ROADMAP.md](ROADMAP.md) for Increments 3–4:
+
+- `GET /api/v1/documents/{document_id}/chunks` — Retrieve text chunks generated from a document directly.
+- `POST /api/v1/projects/{project_id}/compare` — Multi-paper side-by-side comparison matrix *(Increment 4)*.
+- `POST /api/v1/projects/{project_id}/notes` — Create personal research synthesis notes *(Increment 3)*.

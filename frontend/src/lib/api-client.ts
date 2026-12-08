@@ -8,6 +8,18 @@ export interface ApiErrorDetail {
   details?: unknown;
 }
 
+export class ApiError extends Error implements ApiErrorDetail {
+  statusCode?: number;
+  details?: unknown;
+
+  constructor(message: string, statusCode?: number, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.statusCode = statusCode;
+    this.details = details;
+  }
+}
+
 // Dynamic token resolver function registered by AuthContext
 let tokenResolver: (() => string | null | Promise<string | null>) | null = null;
 
@@ -99,12 +111,6 @@ apiClient.interceptors.response.use(
       errorMessage = error.message;
     }
 
-    const formattedError: ApiErrorDetail = {
-      message: errorMessage,
-      statusCode,
-      details: rawDetails,
-    };
-
-    return Promise.reject(formattedError);
+    return Promise.reject(new ApiError(errorMessage, statusCode, rawDetails));
   }
 );

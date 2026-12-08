@@ -1,62 +1,7 @@
-# Environment files & local secrets
 .env
-.env.*
-!.env.example
-!.env.*.example
-*.pem
-*.key
-
-# Python virtual environments, bytecode & caches
 .venv/
-venv/
-env/
 __pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.Python
-pip-wheel-metadata/
-
-# Testing, coverage & local DB artifacts
-.pytest_cache/
-.coverage
-coverage.xml
-htmlcov/
-*.db
-*.sqlite
-*.sqlite3
-
-# Uploaded user documents & runtime storage
-backend/storage/
-
-# Historical local notes & pre-Git backup snapshots
-details/
-backups/
-
-# Model caches & large weight binaries
-.cache/
-*.safetensors
-*.bin
-*.pt
-*.pth
-*.onnx
-
-# Node, Vite build outputs & logs
-node_modules/
-dist/
-dist-ssr/
-*.local
-logs/
-*.log
-
-# IDE & OS temporary files
-.vscode/
-.idea/
-*.swp
-*.swo
-.DS_Store
-Thumbs.db
-desktop.ini
+*.pyc
 
 
 

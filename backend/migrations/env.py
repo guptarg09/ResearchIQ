@@ -13,6 +13,7 @@ from app.modules.users.models import User
 from app.modules.projects.models import Project
 from app.modules.documents.models import Document
 from app.modules.chunks.models import DocumentChunk
+from app.modules.rag.models import Conversation, ConversationMessage
 
 
 config = context.config

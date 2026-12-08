@@ -27,6 +27,8 @@ export const DocumentDetailPage: React.FC = () => {
   const idNum = documentId ? parseInt(documentId, 10) : null;
 
   const [activeTab, setActiveTab] = useState<'summary' | 'notes' | 'raw'>('summary');
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const { data: document, isLoading, isError, error, refetch } = useDocument(idNum);
   const retryMutation = useRetryDocumentProcessing();
@@ -75,9 +77,17 @@ export const DocumentDetailPage: React.FC = () => {
     }
   };
 
-  const handleDownload = () => {
-    if (idNum) {
-      window.open(documentsApi.getDownloadUrl(idNum), '_blank');
+  const handleDownload = async () => {
+    if (!idNum || !document) return;
+    try {
+      setDownloadError(null);
+      setIsDownloading(true);
+      await documentsApi.downloadDocument(idNum, document.filename);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to download file.';
+      setDownloadError(msg);
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -111,12 +121,20 @@ export const DocumentDetailPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={handleDownload}
+            isLoading={isDownloading}
             className="gap-1.5 text-slate-700"
           >
             <Download className="w-3.5 h-3.5" /> Download File
           </Button>
         </div>
       </div>
+
+      {downloadError && (
+        <div className="p-3 text-xs rounded-xl bg-red-50 text-red-700 border border-red-200 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
+          <span>{downloadError}</span>
+        </div>
+      )}
 
       {/* Document Header Card */}
       <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">

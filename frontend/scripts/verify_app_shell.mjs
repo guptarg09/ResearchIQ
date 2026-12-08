@@ -83,7 +83,7 @@ assert(sidebarContent.includes('Notes'), 'Sidebar includes Notes navigation');
 assert(sidebarContent.includes('Recent Projects'), 'Sidebar includes Recent Projects section');
 assert(sidebarContent.includes('project.name') || sidebarContent.includes('projects'), 'Sidebar dynamically renders recent projects');
 assert(sidebarContent.includes('Storage'), 'Sidebar displays storage usage widget');
-assert(sidebarContent.includes('2.4 GB / 10 GB'), 'Sidebar displays storage quota');
+assert(sidebarContent.includes('Max 25 MB / file'), 'Sidebar displays verified per-file upload limit');
 assert(sidebarContent.includes('Settings'), 'Sidebar includes Settings link');
 
 // Responsive & Drawer Verification

@@ -49,9 +49,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar }) => {
 
   // Compute initials and display name from user profile
   const userEmail = user?.email || 'user@example.com';
-  const displayName = userEmail.includes('gupta')
-    ? 'Ritesh Gupta'
-    : userEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const metaName =
+    (user?.supabaseUser?.user_metadata?.full_name as string | undefined) ||
+    (user?.supabaseUser?.user_metadata?.first_name as string | undefined);
+  const displayName =
+    metaName?.trim() ||
+    userEmail.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   const initials = displayName
     .split(' ')
@@ -122,11 +125,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobileSidebar }) => {
         <button
           type="button"
           className="relative p-2 rounded-[8px] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] transition-colors"
-          title="Notifications"
+          title="No new notifications"
           aria-label="Notifications"
         >
           <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#4F46E5] ring-2 ring-white" />
         </button>
 
         {/* User Dropdown */}

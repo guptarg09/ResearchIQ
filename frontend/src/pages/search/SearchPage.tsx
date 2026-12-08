@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useProjects } from '../../features/projects/hooks';
 import { useProjectSearch } from '../../features/search/hooks';
@@ -31,12 +31,34 @@ export const SearchPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const searchMutation = useProjectSearch();
+  const autoExecutedKeyRef = useRef<string | null>(null);
 
   // Auto-select from user interaction, query param, or first available project
   const activeProjectId =
     userSelectedProjectId ??
     (projectParam ? parseInt(projectParam, 10) : null) ??
     (projects && projects.length > 0 ? projects[0].id : null);
+
+  useEffect(() => {
+    const trimmedParam = (queryParam || '').trim();
+    if (!trimmedParam || !activeProjectId) return;
+    const key = `${activeProjectId}:${trimmedParam}`;
+    if (autoExecutedKeyRef.current === key) return;
+    autoExecutedKeyRef.current = key;
+    setQuery(trimmedParam);
+    setErrorMessage(null);
+    searchMutation
+      .mutateAsync({
+        projectId: activeProjectId,
+        request: { query: trimmedParam, limit: 10 },
+      })
+      .then((res) => setSearchResponse(res))
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Search failed. Please try again.';
+        setErrorMessage(msg);
+        setSearchResponse(null);
+      });
+  }, [queryParam, activeProjectId, searchMutation]);
 
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -243,7 +265,7 @@ export const SearchPage: React.FC = () => {
                           <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                         </div>
                         <span className="text-xs text-slate-400">
-                          (Chunk #{result.chunk_index + 1})
+                          ({result.page_number ? `Page ${result.page_number} • ` : ''}Chunk #{result.chunk_index + 1})
                         </span>
                       </div>
 

@@ -1,0 +1,31 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolve project root directory (D:\ResearchIQ)
+ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_ENV_PATH = ROOT_DIR / ".env"
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "ResearchIQ API"
+    VERSION: str = "0.1.0"
+    API_V1_STR: str = "/api/v1"
+
+    # Database
+    DATABASE_URL: str
+
+    # Supabase Authentication
+    SUPABASE_URL: str
+    SUPABASE_KEY: str
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env", str(ROOT_ENV_PATH)),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()
+
+__all__ = ["Settings", "settings"]

@@ -10,8 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Planned
-- Milestone 7 (Backend): Grounded RAG query endpoint with citation metadata and LLM synthesis.
-- Milestone 8 (Backend): Distributed asynchronous task processing for document ingestion (RQ / Valkey).
+- Hybrid lexical + vector search (`tsvector` + RRF) and personal Research Notes CRUD (Increment 3).
+- Multi-paper comparison and Knowledge Graph exploration (Increment 4).
+
+## [0.17.0] - 2026-12-07 — Core Grounded RAG & Persistent Conversations
+
+### Added
+- **RAG Synthesis & Prompt Boundaries:** Extended `LLMClient`, `LocalExtractiveLLMClient`, and `OpenAICompatibleLLMClient` in `backend/app/ai/llm.py` with XML-escaped `<context><source ...>` prompt formatting (`format_rag_context`) and `generate_rag_answer`.
+- **Persistent Conversations Module (`backend/app/modules/rag/`):** Added `Conversation` and `ConversationMessage` entities, Alembic migration `7fa8e486a10e`, tenant-isolated `RagRepository`, `RagService` deterministic citation verification + insufficient-evidence refusal, and REST endpoints (`POST /api/v1/projects/{project_id}/rag/query`, `/conversations`).
+- **Frontend AI Research Chat Workspace:** Added `frontend/src/features/rag/{api.ts,hooks.ts}`, RAG TypeScript contracts in `types/index.ts`, and replaced the static roadmap placeholder in `frontend/src/pages/ai-research/AIResearchPage.tsx` with a live multi-turn workspace and clickable `[filename, p. X]` document citations.
+- **Tests:** Added `backend/tests/test_rag.py` (6 integration/unit suites covering auth, empty-project refusal, verified page citations, fabricated-citation stripping, XML prompt-injection boundary escaping, multi-turn history, cross-project/cross-user `404` isolation, and cascade delete); `146` backend tests passing, `oxlint` 0 errors/warnings across 48 files, `tsc -b && vite build` clean, `39/39` shell checks passing.
+
+## [0.16.0] - 2026-12-07 — Pre-RAG Stabilization & Citation Foundation
+
+### Fixed
+- **Backend Packaging & Portability:** Added `httpx==0.28.1` to `backend/requirements.txt`, replaced hardcoded Windows `BGE_M3_MODEL_PATH` with dynamic `Path.home()` resolution in `backend/app/core/config.py`, stripped null bytes from uploaded filenames, and removed 7 unused imports across backend modules.
+- **Database Migration Bootstrap & Vector Indexing:** Added PostgreSQL `CREATE EXTENSION IF NOT EXISTS vector` guards in migrations `9b11144099ae` and `c2d7816d2353`, plus HNSW cosine similarity index `ix_document_chunks_embedding_hnsw` on `document_chunks.embedding`.
+- **Authenticated Document Download & API Error Handling (Frontend):** Replaced unauthenticated `window.open` download in `DocumentDetailPage.tsx` with Blob fetch via `apiClient` (`documentsApi.downloadDocument`), and introduced `ApiError extends Error` in `api-client.ts` so `err instanceof Error` preserves server messages.
+- **Shell UI Accuracy (Frontend):** Removed hardcoded user name heuristics in `Header.tsx` and `HomeShellView.tsx`, static unread indicator dot in `Header.tsx`, and placeholder `2.4 GB / 10 GB` storage widgets in `Sidebar.tsx` and `SettingsPage.tsx`.
+
+### Added
+- **End-to-End `page_number` Tracking:** Multi-page PDF and text character spans (`extract_pdf_pages` / `ExtractionResult.page_spans`), chunk page assignment (`DocumentChunk.page_number`, `ChunkData.page_number`), Alembic migration `c2d7816d2353`, search API `SearchResultItem.page_number`, and `SearchPage.tsx` `Page X` badge + `?q=` auto-search support.
+- **Tests:** Added `backend/tests/test_main.py`, `test_multipage_pdf_assigns_chunk_page_numbers`, and `test_search_returns_chunk_page_number` (140 backend tests passing; 39/39 frontend shell checks passing).
 
 ## [0.15.0] - 2026-12-06
 

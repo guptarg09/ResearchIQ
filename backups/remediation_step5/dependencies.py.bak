@@ -1,0 +1,136 @@
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.core.supabase import supabase
+from app.db.session import SessionLocal
+
+
+from app.modules.users.model import User
+from app.modules.users.service import get_or_create_user
+
+
+security = HTTPBearer()
+
+
+# get_db() -> responsible for providing database sessions
+def get_db():
+    db = SessionLocal()
+
+    try:
+        yield db
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+
+# get_current_user() -> responsible for providing authenticated Supabase users
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    token = credentials.credentials
+
+    try:
+        response = supabase.auth.get_user(token)
+
+        if response.user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Supabase returned no user",
+            )
+
+        return response.user
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token",
+        )
+
+
+# get_current_db_user() -> responsible for providing authenticated local users
+def get_current_db_user(
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """
+    Resolves the authenticated Supabase user identity into a local PostgreSQL User model.
+    Provisions a new local record if the user is authenticated for the first time.
+    """
+    if not current_user.email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Authenticated user must have an associated email address",
+        )
+
+    try:
+        user = get_or_create_user(
+            db=db,
+            supabase_user_id=str(current_user.id),
+            email=current_user.email,
+        )
+        return user
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to resolve local user account",
+        )
+
+
+# What is get_db() doing?
+
+# Think of it as a database session manager:
+
+# FastAPI request
+#       ↓
+#    get_db()
+#       ↓
+# Open PostgreSQL session
+#       ↓
+# Endpoint uses database
+#       ↓
+# Request finishes
+#       ↓
+# Session closes
+
+
+# yield temporarily gives the database session to the API endpoint.
+
+# finally guarantees that the session gets closed afterward, even if an error occurs.
+
+# This is the pattern we'll use when our GET /users endpoint needs to query PostgreSQL.
+
+
+
+
+# This allows your endpoint to write:
+
+# db: Session = Depends(get_db)  -> (injects the database session)
+
+# instead of manually creating database connections inside every endpoint.
+
+# This is an important FastAPI pattern.
+
+
+
+# What did we just create?
+
+# There are two dependencies now:
+
+# get_db()
+#     ↓
+# PostgreSQL database session
+
+# and:
+
+# get_current_user()
+#     ↓
+# Supabase authenticated user

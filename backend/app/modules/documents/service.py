@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 import logging
 import os
 from pathlib import Path
@@ -61,7 +60,7 @@ class DocumentService:
                 detail="Project not found",
             )
 
-        filename = file.filename or "uploaded_file"
+        filename = (file.filename or "uploaded_file").replace("\x00", "")
         if not is_supported_file(filename):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -231,7 +230,7 @@ class DocumentService:
                 )
 
             # 4. Canonical Single-Pass Chunking & Embedding Generation (Outside DB Transaction)
-            chunk_data_list = ChunkService.prepare_chunks(result.text)
+            chunk_data_list = ChunkService.prepare_chunks(result.text, page_spans=result.page_spans)
             embeddings: list[list[float]] | None = None
 
             if chunk_data_list:

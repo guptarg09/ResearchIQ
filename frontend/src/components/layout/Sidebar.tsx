@@ -149,18 +149,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
 
       {/* Bottom Section (Storage & Settings) */}
       <div className="p-3 border-t border-[#E2E8F0]/80 flex flex-col gap-3 shrink-0 bg-white">
-        {/* Storage Widget */}
-        <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] flex flex-col gap-2">
+        {/* Storage Info Widget */}
+        <div className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] flex flex-col gap-1">
           <div className="flex items-center justify-between text-xs font-medium">
             <span className="text-[#0F172A] font-semibold">Storage</span>
-            <span className="text-[#64748B] text-[11px]">2.4 GB / 10 GB</span>
+            <span className="text-[#64748B] text-[11px]">Max 25 MB / file</span>
           </div>
-          <div className="w-full h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden">
-            <div
-              className="bg-[#818CF8] h-full rounded-full transition-all duration-300"
-              style={{ width: '24%' }}
-            />
-          </div>
+          <p className="text-[11px] text-[#64748B]">
+            {projects ? `${projects.length} active ${projects.length === 1 ? 'project' : 'projects'}` : 'Local workspace'}
+          </p>
         </div>
 
         {/* Settings Navigation */}

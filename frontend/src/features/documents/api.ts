@@ -56,9 +56,21 @@ export const documentsApi = {
     await apiClient.delete(`/documents/${documentId}`);
   },
 
-  getDownloadUrl: (documentId: number): string => {
-    const base = apiClient.defaults.baseURL || '/api/v1';
-    return `${base}/documents/${documentId}/download`;
+  downloadDocument: async (documentId: number, filename: string): Promise<void> => {
+    const response = await apiClient.get<Blob>(`/documents/${documentId}/download`, {
+      responseType: 'blob',
+    });
+    const blobUrl = window.URL.createObjectURL(response.data);
+    try {
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      window.URL.revokeObjectURL(blobUrl);
+    }
   },
 };
 

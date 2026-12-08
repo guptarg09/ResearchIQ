@@ -1,9 +1,9 @@
 # ResearchIQ — Current Implementation State
 
 > **Status:** Verified Active State  
-> **Last Audit Date:** December 6, 2026  
-> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (136 passed in 76.95s)  
-> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 46 files), `npm run build` (successful Vite production bundle in 996ms), `node frontend/scripts/verify_app_shell.mjs` (39/39 tests passed)  
+> **Last Audit Date:** December 7, 2026  
+> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (146 passed in 36.24s)  
+> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 48 files), `npm run build` (successful Vite production bundle in 657ms), `node scripts/verify_app_shell.mjs` (39/39 passed)  
 > **Related Documents:** [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | [ROADMAP.md](ROADMAP.md) | [TESTING.md](TESTING.md) | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 
 ---
@@ -184,10 +184,10 @@ The following features have been verified by executing the automated test suite 
 
 ### 1.10 Frontend Application Shell & Responsive Navigation (Frontend Milestone 3)
 - **Shared Application Shell:** Implemented `AppLayout` component combining persistent desktop sidebar (`hidden lg:flex lg:w-64`), mobile overlay drawer (`fixed inset-0 z-40 lg:hidden`), top header, and React Router `<Outlet />`.
-- **Sidebar Navigation:** Built `Sidebar` mirroring authoritative visual reference with 7 primary navigation links (`Home`, `Projects`, `Papers`, `Search`, `AI Research`, `Knowledge Graph`, `Notes`), active link highlighting, "Recent Projects" list with color dot indicators, storage quota progress card (`2.4 GB / 10 GB`), and `Settings` link.
-- **Header & Global Controls:** Built `Header` featuring global search bar with `Ctrl + K` badge, notification bell, mobile hamburger menu toggle, and user avatar dropdown displaying initials, user name, local database user ID, gateway diagnostics link, and Sign Out action.
+- **Sidebar Navigation:** Built `Sidebar` mirroring authoritative visual reference with 7 primary navigation links (`Home`, `Projects`, `Papers`, `Search`, `AI Research`, `Knowledge Graph`, `Notes`), active link highlighting, "Recent Projects" list with color dot indicators, upload policy / project count widget (`Max 25 MB / file`), and `Settings` link.
+- **Header & Global Controls:** Built `Header` featuring global search bar with `Ctrl + K` badge, notification bell, mobile hamburger menu toggle, and user avatar dropdown displaying initials, user name, local database user ID, and Sign Out action.
 - **Route Hierarchy & Diagnostics Decoupling:** Reconfigured `router.tsx` to mount `AppLayout` under `ProtectedRoute` with nested child routes: `/` (`HomeShellView`), `/projects`, `/papers`, `/search`, `/ai-research`, `/knowledge-graph`, `/notes`, `/settings`, and decoupled diagnostic route `/system-status` (`FoundationView`).
-- **Automated Verification:** Verified 45/45 automated tests passing in `frontend/scripts/verify_app_shell.mjs`, `oxlint` with 0 warnings/0 errors, and TypeScript build clean.
+- **Automated Verification & Increment 1 Fixes:** Fixed Blob-based authenticated document download in `DocumentDetailPage.tsx` / `features/documents/api.ts`, `ApiError` subclass propagation in `api-client.ts`, `?q=` search auto-execution and `Page X` citation badges in `SearchPage.tsx`, and removal of placeholder storage/profile values. Verified `39/39` checks passing in `frontend/scripts/verify_app_shell.mjs`, `oxlint` with 0 warnings/0 errors, and clean `tsc -b && vite build`.
 
 ---
 
@@ -195,14 +195,15 @@ The following features have been verified by executing the automated test suite 
 
 | Feature Area | Current Status | What Is Missing |
 | :--- | :--- | :--- |
-| **Document Chunking** | **Implemented (100%)** | Fully implemented in Milestone 4 (`document_chunks` table, `RecursiveTextSplitter`, background pipeline integration). |
-| **Vector Embeddings** | **Implemented (100%)** | Fully implemented in Milestone 5.3 (`BgeM3EmbeddingService`, `SafeVector(1024)`, bounded concurrency, offline CPU inference). |
-| **PostgreSQL `pgvector`**| **Implemented (100%)** | Fully provisioned natively (pgvector 0.8.6 on PostgreSQL 18.6), `VECTOR(1024)` column active, cosine distance `<=>` verified. |
-| **Semantic Vector Search**| **Implemented (100%)** | Fully implemented in Milestone 6 (`POST /api/v1/projects/{project_id}/search`, native pgvector `<=>`, citation response formatting). Hybrid lexical-semantic search planned for future. |
-| **RAG & Citations** | **Planned (0%)** | No context assembler, prompt generator, LLM completion client, or citation validator (Roadmap Milestone 4). |
-| **Asynchronous Workers**| **Planned (0%)** | PDF extraction and embedding run in threadpool / bounded concurrency; no Celery or background task queues (Milestone 5). |
-| **Knowledge Graph** | **Planned (0%)** | No graph database (Neo4j) integration, concept extraction, or relationship schemas. |
-| **Frontend UI** | **Milestones 1, 2 & 3 Completed (45%)** | Foundation architecture, Supabase authentication, and full Application Shell (sidebar, header, mobile navigation, route nesting) are implemented and verified. Milestone 4 (User Dashboard Layout & Alignment) is planned next. |
+| **Document Chunking** | **Implemented (100%)** | Implemented in Milestone 4 and extended with 1-based `page_number` span tracking in revision `c2d7816d2353`. |
+| **Vector Embeddings** | **Implemented (100%)** | Fully implemented in Milestone 5.3 (`BgeM3EmbeddingService`, `SafeVector(1024)`, bounded concurrency, offline CPU inference via dynamic `Path.home()` default). |
+| **PostgreSQL `pgvector`**| **Implemented (100%)** | Provisioned with `CREATE EXTENSION IF NOT EXISTS vector`, `VECTOR(1024)` column, and HNSW index `ix_document_chunks_embedding_hnsw` (`vector_cosine_ops`). |
+| **Semantic Vector Search**| **Implemented (100%)** | Implemented in Milestone 6 (`POST /api/v1/projects/{project_id}/search`, native pgvector `<=>`, `page_number` + citation metadata formatting). Hybrid lexical-semantic search planned for future. |
+| **RAG & Citations** | **Implemented (Increment 2)** | Persistent `conversations` + `conversation_messages` (`7fa8e486a10e`), XML-bounded context assembly (`format_rag_context`), citation guardrail (`RagService`), `/rag/query` + `/conversations` endpoints, and live `AIResearchPage.tsx` chat UI. |
+| **Notes & Hybrid Search** | **Planned (Increment 3)** | Auto-generated document study notes work in ingestion; user-authored Notes CRUD (`/notes` uses `PlaceholderView`) and `tsvector` + RRF hybrid search are planned in [ROADMAP.md](ROADMAP.md) Increment 3. |
+| **Comparison & Knowledge Graph** | **Planned (Increment 4)** | Paper comparison and concept/entity graph extraction (`KnowledgeGraphPage.tsx` roadmap banner) are planned in [ROADMAP.md](ROADMAP.md) Increment 4. |
+| **Asynchronous Workers** | **In-Process (ADR-008)** | PDF extraction, chunking, embedding, and summarization run cleanly via FastAPI `BackgroundTasks` + bounded concurrency semaphore; distributed worker queue deferred to multi-node scaling ([ROADMAP.md](ROADMAP.md) Increment 5). |
+| **Frontend UI** | **Core Workspace Live** | Auth, App Shell, Dashboard, Projects, Documents, DocumentDetail (Blob download, Summary, Notes), Semantic Search (`Page X`), and Settings are live; AI Research Chat, Notes CRUD, and Knowledge Graph UIs follow Increments 2–4. |
 
 ---
 

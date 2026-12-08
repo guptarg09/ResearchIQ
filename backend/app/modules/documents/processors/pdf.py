@@ -17,13 +17,14 @@ def is_valid_pdf_signature(file_bytes: bytes) -> bool:
     return file_bytes.startswith(PDF_MAGIC_BYTES)
 
 
-def extract_pdf_content(file_bytes: bytes) -> tuple[str, int]:
+def extract_pdf_pages(file_bytes: bytes) -> tuple[str, int, list[tuple[int, int, int]]]:
     """
-    Extracts text and page count from raw PDF bytes using pypdf.
-    Applies text normalization.
+    Extracts normalized text, total page count, and 1-based page character spans
+    from raw PDF bytes using pypdf.
 
     Returns:
-        tuple[str, int]: (normalized_text, page_count)
+        tuple[str, int, list[tuple[int, int, int]]]:
+            (normalized_text, page_count, [(page_number, start_char, end_char), ...])
 
     Raises:
         ValueError: If PDF is corrupted or unreadable.
@@ -36,17 +37,45 @@ def extract_pdf_content(file_bytes: bytes) -> tuple[str, int]:
         logger.warning("Failed to parse PDF stream: %s", exc)
         raise ValueError(f"Corrupted or invalid PDF document: {exc}") from exc
 
-    text_chunks: list[str] = []
+    normalized_pages: list[tuple[int, str]] = []
 
     for index, page in enumerate(reader.pages):
         try:
             page_text = page.extract_text() or ""
-            if page_text.strip():
-                text_chunks.append(page_text)
+            norm_page = normalize_text(page_text)
+            if norm_page:
+                normalized_pages.append((index + 1, norm_page))
         except Exception as exc:
             logger.warning("Failed to extract text from page %d: %s", index + 1, exc)
 
-    raw_combined = "\n\n".join(text_chunks)
-    normalized = normalize_text(raw_combined)
+    parts: list[str] = []
+    page_spans: list[tuple[int, int, int]] = []
+    cursor = 0
 
+    for idx, (page_num, page_text) in enumerate(normalized_pages):
+        if idx > 0:
+            parts.append("\n\n")
+            cursor += 2
+        start = cursor
+        end = start + len(page_text)
+        parts.append(page_text)
+        page_spans.append((page_num, start, end))
+        cursor = end
+
+    normalized = "".join(parts)
+    return normalized, page_count, page_spans
+
+
+def extract_pdf_content(file_bytes: bytes) -> tuple[str, int]:
+    """
+    Extracts text and page count from raw PDF bytes using pypdf.
+    Applies text normalization.
+
+    Returns:
+        tuple[str, int]: (normalized_text, page_count)
+
+    Raises:
+        ValueError: If PDF is corrupted or unreadable.
+    """
+    normalized, page_count, _ = extract_pdf_pages(file_bytes)
     return normalized, page_count

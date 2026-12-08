@@ -75,6 +75,7 @@ export interface SearchResultItem {
   document_id: number;
   document_filename: string;
   chunk_index: number;
+  page_number?: number | null;
   content: string;
   character_count: number;
   chunk_metadata: Record<string, unknown> | null;
@@ -86,5 +87,60 @@ export interface SearchResponse {
   project_id: number;
   total_results: number;
   results: SearchResultItem[];
+}
+
+export interface RagCitation {
+  document_id: number;
+  document_filename: string;
+  chunk_id: number;
+  chunk_index: number;
+  page_number?: number | null;
+  similarity_score: number;
+  excerpt?: string | null;
+}
+
+export interface ConversationMessage {
+  id: number;
+  conversation_id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  citations: RagCitation[];
+  created_at: string;
+}
+
+export interface ConversationSummary {
+  id: number;
+  project_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+}
+
+export interface ConversationDetail {
+  id: number;
+  project_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: ConversationMessage[];
+}
+
+export interface RagQueryRequest {
+  query: string;
+  conversation_id?: number | null;
+  top_k?: number;
+}
+
+export interface RagQueryResponse {
+  conversation_id: number;
+  project_id: number;
+  query: string;
+  answer: string;
+  grounded: boolean;
+  citations: RagCitation[];
+  retrieved_chunks_count: number;
+  user_message: ConversationMessage;
+  assistant_message: ConversationMessage;
 }
 

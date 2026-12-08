@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,6 +21,7 @@ class ChunkService:
         text: str,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
+        page_spans: list[tuple[int, int, int]] | None = None,
     ) -> list[ChunkData]:
         """
         Canonical chunk-preparation operation. Segments normalized text into bounded chunks
@@ -34,7 +34,7 @@ class ChunkService:
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
         )
-        return splitter.create_chunks(text)
+        return splitter.create_chunks(text, page_spans=page_spans)
 
     @classmethod
     def persist_chunks_for_document(
@@ -71,6 +71,7 @@ class ChunkService:
                 chunk_index=chunk_data.chunk_index,
                 content=chunk_data.content,
                 character_count=chunk_data.character_count,
+                page_number=chunk_data.page_number,
                 chunk_metadata=chunk_data.metadata,
                 embedding=embeddings[idx] if embeddings is not None else None,
             )

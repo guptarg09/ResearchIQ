@@ -1,5 +1,4 @@
 import logging
-from typing import Any
 
 from app.ai.llm import DocumentNotes, LLMClient, get_llm_client
 

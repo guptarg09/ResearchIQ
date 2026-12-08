@@ -27,9 +27,7 @@ export const HomeShellView: React.FC = () => {
   const userEmail = user?.email || 'Researcher';
   const rawFirstName =
     (user?.supabaseUser?.user_metadata?.first_name as string | undefined) ||
-    (userEmail.includes('gupta')
-      ? 'Ritesh'
-      : userEmail.split('@')[0].replace(/[._-]/g, ' ').split(' ')[0]);
+    userEmail.split('@')[0].replace(/[._-]/g, ' ').split(' ')[0];
   const displayName = rawFirstName
     ? rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1)
     : 'Researcher';

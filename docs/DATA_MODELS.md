@@ -138,8 +138,9 @@ The verified relational model consists of three core tables (`users`, `projects`
 | `chunk_index` | `Integer` | Not Null | Zero-based sequential order index within document. |
 | `content` | `Text` | Not Null | Normalized text content of the chunk. |
 | `character_count` | `Integer` | Not Null | Character count of chunk text. |
-| `metadata` | `JSON` | Nullable | Positional offsets (`start_char_idx`, `end_char_idx`). |
-| `embedding` | `SafeVector(1024)` | Nullable | 1024-dimensional normalized dense vector (BGE-M3). Native `vector(1024)` on PostgreSQL; JSON list on SQLite. |
+| `metadata` | `JSON` | Nullable | Positional offsets (`start_char_idx`, `end_char_idx`, `page_number`). |
+| `page_number` | `Integer` | Nullable | 1-based page number resolved from PDF/text extraction spans. |
+| `embedding` | `SafeVector(1024)` | Nullable, HNSW Indexed (`ix_document_chunks_embedding_hnsw`) | 1024-dimensional normalized dense vector (BGE-M3). Native `vector(1024)` on PostgreSQL; JSON list on SQLite. |
 | `created_at` | `DateTime` | Not Null, Default: UTC | Timestamp of chunk generation. |
 
 - **Table Constraints:**
@@ -177,19 +178,28 @@ All migrations are tracked in [backend/migrations/versions/](file:///d:/Research
 13b084f768d2 (create document_chunks table)
      ↓
 9b11144099ae (add embedding vector(1024) to document_chunks)
+     ↓
+c2d7816d2353 (add page_number to document_chunks and HNSW index ix_document_chunks_embedding_hnsw)
+     ↓
+7fa8e486a10e (add conversations and conversation_messages tables)
 ```
+
+### 2.5 `Conversation` & `ConversationMessage` Models
+- **SQLAlchemy Classes:** `Conversation`, `ConversationMessage` in [backend/app/modules/rag/models.py](file:///d:/ResearchIQ/backend/app/modules/rag/models.py)
+- **`conversations` Columns:** `id` (PK), `project_id` (`projects.id` ON DELETE CASCADE, Index), `owner_id` (`users.id` ON DELETE CASCADE, Index), `title` (`String(255)`), `created_at`, `updated_at`, composite index `ix_conversations_project_owner_updated`.
+- **`conversation_messages` Columns:** `id` (PK), `conversation_id` (`conversations.id` ON DELETE CASCADE, Index), `role` (`user` | `assistant`), `content` (`Text`), `citations` (`JSON` list of verified `{document_id, document_filename, chunk_id, chunk_index, page_number, similarity_score, excerpt}`), `created_at`, composite index `ix_conversation_messages_conversation_created`.
 
 ---
 
 ## 5. Planned Data Models (Milestones 2–7)
 
 ### 5.1 Planned Indices & Chunk Enhancements
-- `embedding`: HNSW index on `document_chunks.embedding` using `vector_cosine_ops` (Milestone 6+ optimization).
-- `page_number`: Integer (Nullable) for PDF page-accurate citations.
+- ~~`embedding`: HNSW index on `document_chunks.embedding` using `vector_cosine_ops`~~ — **Implemented in revision `c2d7816d2353`.**
+- ~~`page_number`: Integer (Nullable) for PDF page-accurate citations~~ — **Implemented in revision `c2d7816d2353`.**
 - Full-text search `tsvector` column on `document_chunks` for hybrid lexical-semantic retrieval.
 
-### 5.2 `Conversation` & `Message` (`conversations`, `messages` tables) — Milestone 4 / Future
-- Storing research chat history scoped to a project.
+### 5.2 ~~`Conversation` & `Message` (`conversations`, `messages` tables)~~
+- **Implemented as `conversations` and `conversation_messages` in revision `7fa8e486a10e` (Increment 2).**
 
 ### 5.3 `Note` (`notes` table) — Milestone 7
 - Storing user synthesis notes linked to project literature and citations.

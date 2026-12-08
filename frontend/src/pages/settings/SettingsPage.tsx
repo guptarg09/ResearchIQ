@@ -86,11 +86,8 @@ export const SettingsPage: React.FC = () => {
 
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Storage Quota</span>
-                <span className="font-mono text-slate-700 font-semibold">2.4 GB / 10 GB (24%)</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="bg-indigo-500 h-full rounded-full" style={{ width: '24%' }} />
+                <span className="text-slate-500">Storage Backend</span>
+                <span className="font-mono text-slate-700 font-semibold">Local Disk (Max 25 MB / file)</span>
               </div>
             </div>
 

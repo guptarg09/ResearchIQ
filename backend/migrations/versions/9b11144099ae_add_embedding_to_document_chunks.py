@@ -22,6 +22,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    if op.get_bind().dialect.name == 'postgresql':
+        op.execute('CREATE EXTENSION IF NOT EXISTS vector')
     op.add_column(
         'document_chunks',
         sa.Column('embedding', pgvector.sqlalchemy.Vector(1024), nullable=True)

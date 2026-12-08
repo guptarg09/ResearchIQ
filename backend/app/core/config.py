@@ -9,6 +9,17 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 ROOT_ENV_PATH = ROOT_DIR / ".env"
 
 
+def _resolve_default_bge_m3_path() -> str:
+    """Resolve the local HuggingFace BGE-M3 snapshot directory without hardcoded user paths."""
+    hub_dir = Path.home() / ".cache" / "huggingface" / "hub" / "models--BAAI--bge-m3"
+    snapshots_dir = hub_dir / "snapshots"
+    if snapshots_dir.is_dir():
+        for candidate in sorted(snapshots_dir.iterdir()):
+            if candidate.is_dir():
+                return str(candidate)
+    return str(hub_dir)
+
+
 class Settings(BaseSettings):
     PROJECT_NAME: str = "ResearchIQ API"
     VERSION: str = "0.1.0"
@@ -26,9 +37,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 25 * 1024 * 1024
 
     # Embedding & AI Settings (Milestone 5.3)
-    BGE_M3_MODEL_PATH: str = (
-        r"C:\Users\riteshgupta\.cache\huggingface\hub\models--BAAI--bge-m3\snapshots\5617a9f61b028005a4858fdac845db406aefb181"
-    )
+    BGE_M3_MODEL_PATH: str = _resolve_default_bge_m3_path()
     EMBEDDING_DIMENSION: int = 1024
     EMBEDDING_DEVICE: str = "cpu"
     EMBEDDING_MAX_CONCURRENCY: int = 1

@@ -8,6 +8,7 @@ class ChunkBase(BaseModel):
     chunk_index: int = Field(..., ge=0, description="Zero-based sequential chunk index")
     content: str = Field(..., min_length=1, description="Text content of the chunk")
     character_count: int = Field(..., ge=1, description="Total characters in content")
+    page_number: int | None = Field(default=None, ge=1, description="Source 1-based page number")
     chunk_metadata: dict[str, Any] | None = Field(
         default=None,
         alias="metadata",

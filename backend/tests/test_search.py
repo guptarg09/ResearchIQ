@@ -445,3 +445,68 @@ def test_search_repository_score_equivalence_and_validation(db_session):
     with pytest.raises(ValueError, match="Query vector dimension mismatch"):
         SearchRepository.search_chunks(db_session, project_id=proj.id, query_vector=[1.0] * 50, limit=10)
 
+
+def test_search_returns_chunk_page_number(client, auth_headers, db_session, monkeypatch):
+    """Search repository and HTTP endpoint include chunk page_number in results."""
+    from app.modules.documents.models import Document
+    from app.modules.search import service as search_service_module
+    from app.modules.search.repository import SearchRepository
+
+    proj_res = client.post(
+        "/api/v1/projects/",
+        json={"name": "Search Page Number Project"},
+        headers=auth_headers["user_a"],
+    )
+    assert proj_res.status_code == 201
+    project_payload = proj_res.json()
+    project_id = project_payload["id"]
+
+    doc = Document(
+        project_id=project_id,
+        owner_id=project_payload["owner_id"],
+        filename="paged_paper.pdf",
+        file_path="/tmp/paged_paper.pdf",
+        file_type="application/pdf",
+        file_size=1024,
+        status="completed",
+    )
+    db_session.add(doc)
+    db_session.flush()
+
+    vec = [1.0] + [0.0] * 1023
+    chunk = DocumentChunk(
+        document_id=doc.id,
+        chunk_index=0,
+        page_number=4,
+        content="Results on page four demonstrate strong retrieval accuracy.",
+        character_count=58,
+        embedding=vec,
+    )
+    db_session.add(chunk)
+    db_session.commit()
+
+    repo_results = SearchRepository.search_chunks(
+        db_session,
+        project_id=project_id,
+        query_vector=vec,
+        limit=5,
+    )
+    assert len(repo_results) == 1
+    assert repo_results[0]["page_number"] == 4
+
+    class FakeEmbeddingService:
+        def embed_query(self, _query: str) -> list[float]:
+            return vec
+
+    monkeypatch.setattr(search_service_module, "get_embedding_service", lambda: FakeEmbeddingService())
+    response = client.post(
+        f"/api/v1/projects/{project_id}/search",
+        json={"query": "retrieval accuracy", "limit": 5},
+        headers=auth_headers["user_a"],
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total_results"] == 1
+    assert payload["results"][0]["page_number"] == 4
+
+

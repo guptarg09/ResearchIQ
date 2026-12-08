@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import logging
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session, defer
 
 from app.modules.documents.models import Document

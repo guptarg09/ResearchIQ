@@ -1,0 +1,243 @@
+# ResearchIQ — Changelog
+
+All notable changes to the ResearchIQ project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+### Planned
+- Milestone 0 (Remaining): UTF-8 requirements & package pinning, configuration and Alembic path normalization, CORS middleware, model datetime UTC deprecation fix.
+- Milestone 1: Document text chunking pipeline and `DocumentChunk` data model.
+- Milestone 2: PostgreSQL `pgvector` extension migration and vector embedding generation.
+- Milestone 3: Semantic search API across project workspaces.
+- Milestone 4: Grounded RAG query endpoint with citation metadata.
+- Milestone 5: Asynchronous task processing for document ingestion.
+- Milestone 6: Web frontend application in React / Vite.
+- Milestone 7: Advanced paper comparison, notes, and exploratory knowledge graph.
+## [0.3.12] - 2026-10-27
+
+### Fixed
+- **Model Cleanliness & ORM Query Optimization (Audit Remediation Step 4):**
+  - **Timezone-Aware UTC Timestamps (Task A):**
+    - Replaced all deprecated `datetime.utcnow` defaults and `onupdate` handlers with `lambda: datetime.now(timezone.utc)` across `User` (`backend/app/modules/users/model.py`), `Project` (`backend/app/modules/projects/model.py`), and `Document` (`backend/app/modules/documents/models.py`).
+    - Eliminated all 112 `DeprecationWarning: datetime.datetime.utcnow() is deprecated` warnings from pytest test runs (77 in `test_documents.py`, 31 in `test_projects.py`, 4 in `test_users.py`).
+    - Preserved existing database column types (`DateTime`) and verified zero Alembic schema drift (`No new upgrade operations detected`).
+    - Confirmed timestamp serialization in Pydantic schemas matches standard ISO 8601 formatting.
+  - **Extracted Document Text Deferral (Task B):**
+    - Updated `DocumentRepository.get_by_project` in `backend/app/modules/documents/repository.py` to use `.options(defer(Document.extracted_text))`.
+    - Prevents large extracted text payloads from being eagerly fetched during project document listing queries, eliminating unnecessary memory consumption and query overhead.
+    - Verified that `DocumentRepository.get_by_id` still eagerly loads `extracted_text` for detail queries (`GET /documents/{document_id}`) and download routes.
+    - Verified that list serialization via `DocumentResponse` does not trigger lazy loading queries or detached instance errors.
+  - **FastAPI Route Count Clarification:**
+    - Clarified the route registry count discrepancy: The application registers 18 total route objects (4 built-in documentation endpoints: `GET /openapi.json`, `GET /docs`, `GET /docs/oauth2-redirect`, `GET /redoc`; 2 root utility endpoints: `GET /`, `GET /health`; 1 user endpoint: `GET /api/v1/users/me`; 6 project endpoints including schema-hidden `PUT /api/v1/projects/{project_id}`; 5 document endpoints). The OpenAPI specification documents exactly 13 path+method operations because it excludes documentation endpoints and the PUT alias (`include_in_schema=False`).
+  - **Automated Verification:**
+    - Added 2 new targeted tests in `backend/tests/test_documents.py` for text deferral verification and model timestamp ISO 8601 serialization. Test suite expanded to 41 passing tests (100% pass rate, 1 single third-party Starlette testclient warning remaining).
+
+---
+
+## [0.3.11] - 2026-10-27
+
+### Fixed
+- **Route Concurrency & Request Validation (Audit Remediation Step 3):**
+  - **Non-Blocking Threadpool Execution:** Refactored `DocumentService.upload_document` to offload CPU-heavy text extraction, disk writes, and database operations to a worker thread via `run_in_threadpool`. Concurrency verified: health checks and parallel queries are served immediately without event-loop starvation.
+  - **Upload Size Ceiling:** Configured `MAX_UPLOAD_SIZE_BYTES: int = 25 * 1024 * 1024` (25MB) in `Settings` with `.env` override. Enforced streaming chunk validation that immediately aborts uploads exceeding the limit with `413 Content Too Large` before buffering or saving files.
+  - **PDF Header Signature Validation:** Implemented `is_valid_pdf_signature` checking standard `%PDF-` magic header (`b"%PDF-"`). Rejects disguised binaries or corrupted PDF uploads with `400 Bad Request` without leaving storage or DB artifacts.
+  - **CORS Middleware Configuration:** Registered `CORSMiddleware` in `backend/app/main.py` using `Settings.CORS_ORIGINS` (defaulting to `http://localhost:5173` and `http://localhost:3000` with comma-separated `.env` parsing). Verified origin headers returned for allowed origins and omitted for untrusted origins.
+  - **Project Name Whitespace Trimming:** Added field validators to `ProjectCreate` and `ProjectUpdate` schemas trimming leading/trailing whitespace and rejecting whitespace-only names with `422 Unprocessable Entity`.
+  - **Automated Verification:** Added 8 new unit/integration tests covering upload limits, PDF signatures, CORS headers, project whitespace validation, and non-blocking concurrency. Test suite expanded to 39 passing tests (100%).
+
+---
+
+## [0.3.10] - 2026-10-27
+
+### Fixed
+- **Packaging & Configuration Remediation (Audit Remediation Step 2):**
+  - **UTF-8 Requirements Manifest:** Re-saved `backend/requirements.txt` in standard `UTF-8` encoding, resolving parsing and containerization issues caused by legacy `UTF-16LE`.
+  - **Missing Dependency Declarations:** Added pinned declarations for omitted runtime packages (`supabase==2.32.0`, `PyJWT==2.15.1`, `cryptography==50.0.2`, `email-validator==2.3.0`) in `backend/requirements.txt`.
+  - **Test Dependency Separation:** Created `backend/requirements-dev.txt` declaring `-r requirements.txt` along with testing dependencies (`pytest==9.1.1`, `httpx==0.28.1`). Verified clean pip resolution (`No broken requirements found`).
+  - **Alembic Path & CWD Normalization:** Configured `prepend_sys_path = %(here)s` in `backend/alembic.ini` and normalized `env_file=(".env", "../.env", str(ROOT_ENV_PATH))` in `backend/app/core/config.py`. Verified that Alembic history and drift checks execute cleanly whether invoked from the repository root or `backend/`.
+  - **Configuration Template:** Added sanitized `D:\ResearchIQ\.env.example` documenting required keys (`DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_KEY`) with safe placeholders.
+
+---
+
+## [0.3.9] - 2026-10-27
+
+### Fixed
+- **Database & File Integrity Remediation (Audit Remediation Step 1):**
+  - **Storage Leakage & Test Isolation:** Added autouse `isolate_storage` fixture in `backend/tests/conftest.py` that redirects `DocumentService.get_storage_path` and `STORAGE_DIR` to pytest's `tmp_path`. Cleaned up 223 residual test files from `backend/storage/documents/1/`. Verified zero files leaked to disk after test execution.
+  - **Orphaned File Prevention:** Updated `DocumentService.upload_document` in `backend/app/modules/documents/service.py` to automatically remove written physical files if `DocumentRepository.create()` raises an exception.
+  - **Atomic Deletion Consistency:** Updated `DocumentService.delete_document` in `backend/app/modules/documents/service.py` to delete the database record first before removing the local physical file.
+  - **Transaction Rollback in Session Dependency:** Updated `get_db()` in `backend/app/api/dependencies.py` to explicitly execute `db.rollback()` on exception before returning the connection to the pool.
+  - **Concurrent User Provisioning Race Condition:** Updated `get_or_create_user` in `backend/app/modules/users/service.py` to catch `sqlalchemy.exc.IntegrityError`, rollback, and gracefully return the concurrently inserted user.
+  - **Automated Verification:** Added 3 targeted unit and integration tests covering DB failure cleanup, storage isolation, and concurrency resolution. Full test suite now passes with 31/31 passing tests (100%).
+
+---
+
+
+## [0.3.8] - 2026-10-25
+
+### Removed
+- **Legacy Bridges & Dead Shims Cleanup (Step 7 - Architecture Finalization):**
+  - Migrated active caller in `backend/tests/test_users.py` to import `get_or_create_user` directly from canonical `app.modules.users.service`.
+  - Migrated active caller in `backend/migrations/env.py` to import `settings` directly from canonical `app.core.config`.
+  - Removed dead shims: `backend/app/schemas/auth.py` (`SignupRequest`) and `backend/app/modules/documents/model.py` (redundant alias).
+  - Removed legacy deprecation bridges: `backend/app/api/v1/users.py`, `backend/app/api/v1/projects/routes.py`, `backend/app/schemas/user.py`, `backend/app/services/user_service.py`, and `backend/app/services/project_service.py`.
+  - Eliminated horizontal legacy directories: `backend/app/api/v1/`, `backend/app/schemas/`, and `backend/app/services/`.
+  - Completed standardization across all feature domains (`users`, `projects`, `documents`) on co-located modules per ADR-006.
+  - Verified 100% test pass rate (28/28 passed in `pytest backend/tests -v`), OpenAPI 9-endpoint contract integrity, and zero regressions across all runtime components.
+
+---
+
+## [0.3.7] - 2026-10-25
+
+### Changed
+- **Configuration Centralization (Step 6 - Core Settings Consolidation):**
+  - Created canonical configuration module at `backend/app/core/config.py` defining unified `Settings(BaseSettings)` via `pydantic-settings` with environment configuration (`.env`).
+  - Consolidated duplicate `Settings` definitions from `backend/app/core/supabase.py` and `backend/app/db/session.py` onto `app.core.config.settings`.
+  - Preserved backward-compatible `settings` re-export bridge in `backend/app/db/session.py` ensuring zero regressions for Alembic migrations (`backend/migrations/env.py`).
+  - Verified singleton identity (`app.core.config.settings is app.db.session.settings` and `app.core.config.settings is app.core.supabase.settings`).
+  - Verified Alembic migration heads discovery without import errors and confirmed all 9 OpenAPI endpoints, live health endpoint, and all 28 automated tests pass.
+
+---
+
+## [0.3.6] - 2026-10-25
+
+### Changed
+- **Module Architecture Standardization (Step 5 - Central API Router):**
+  - Created `backend/app/api/router.py` defining central `api_router = APIRouter(prefix="/api/v1")` aggregating canonical `users`, `projects`, and `documents` feature routers.
+  - Updated `backend/app/main.py` to mount `api_router` once, consolidating top-level HTTP presentation mounting.
+  - Preserved `/`, `/health`, all 9 API paths and exact HTTP methods without duplicated `/api/v1` prefixes.
+  - Verified 100% test pass rate (28/28 passed in `pytest backend/tests -v`) and confirmed that all legacy compatibility bridges remain functional.
+
+---
+
+## [0.3.5] - 2026-10-25
+
+### Changed
+- **Module Architecture Standardization (Step 4 - Users Router Co-location):**
+  - Moved canonical Users router (`prefix="/users"`, `tags=["Users"]`, endpoint `GET /me`) into `backend/app/modules/users/router.py`.
+  - Converted `backend/app/api/v1/users.py` into a backwards-compatible deprecation bridge re-exporting `router` and `get_me`.
+  - Updated `backend/app/main.py` to import `users_router` directly from `app.modules.users.router`.
+  - Verified import identity (`app.api.v1.users.router is app.modules.users.router.router`), route integrity (`GET /api/v1/users/me` with zero prefix duplication), and 100% test pass rate (28/28 passed in `pytest backend/tests -v`).
+
+---
+
+## [0.3.4] - 2026-10-25
+
+### Changed
+- **Module Architecture Standardization (Step 3 - Users Service and Schema Consolidation):**
+  - Moved canonical User schemas (`UserCreate`, `UserResponse`) into `backend/app/modules/users/schemas.py`.
+  - Converted `backend/app/schemas/user.py` into a backwards-compatible deprecation bridge re-exporting `UserCreate` and `UserResponse`.
+  - Moved canonical User service operations (`get_users`, `get_user_by_email`, `create_user`, `get_or_create_user`) into `backend/app/modules/users/service.py`.
+  - Converted `backend/app/services/user_service.py` into a backwards-compatible deprecation bridge re-exporting all service functions.
+  - Updated internal callers (`app/api/dependencies.py` and `app/api/v1/users.py`) to import from canonical modules `app.modules.users.service` and `app.modules.users.schemas`.
+  - Verified 100% test pass rate across both Users tests (7/7) and the complete backend test suite (28/28 in `pytest backend/tests -v`), with verified identity across all legacy bridges and zero API contract regressions.
+
+---
+
+## [0.3.3] - 2026-10-25
+
+### Changed
+- **Module Architecture Standardization (Step 2 - Projects Router Co-location):**
+  - Moved canonical Projects router endpoints (`POST /`, `GET /`, `GET /{project_id}`, `PATCH /{project_id}`, `PUT /{project_id}`, `DELETE /{project_id}`) into `backend/app/modules/projects/router.py`.
+  - Updated `backend/app/main.py` to import `projects_router` directly from `app.modules.projects.router`.
+  - Converted `backend/app/api/v1/projects/routes.py` into a backwards-compatible deprecation bridge re-exporting `router` and route handler functions.
+  - Verified route URL contract integrity (prefix `/api/v1/projects/` without duplicated prefixes) and verified that all 28 automated tests pass cleanly (`pytest backend/tests -v`).
+
+---
+
+## [0.3.2] - 2026-10-25
+
+### Changed
+- **Module Architecture Standardization (Step 1 - Projects Service Consolidation):**
+  - Moved canonical SQLAlchemy 2.0 CRUD operations (`create_project`, `get_projects`, `get_project_by_id`, `update_project`, `delete_project`) into `backend/app/modules/projects/service.py`.
+  - Updated `backend/app/api/v1/projects/routes.py` and `backend/app/modules/documents/service.py` to import directly from `app.modules.projects.service`.
+  - Converted `backend/app/services/project_service.py` into a backwards-compatible deprecation bridge re-exporting the canonical service.
+  - Verified 100% test pass rate (28/28 passed in `pytest backend/tests`).
+
+---
+
+## [0.3.1] - 2026-10-25
+
+### Added
+- Created `docs/PROJECT_STRUCTURE.md` documenting the actual verified directory tree, the proposed target structure from project notes, status classification for every component, and structural differences.
+- Added ADR-010 to `docs/DECISIONS.md` covering architectural evaluation of Knowledge Graph approaches (PostgreSQL Relational Graph vs Neo4j).
+
+### Changed
+- Updated `docs/PRODUCT_SPEC.md` to comprehensively integrate full product vision, end-to-end user journeys, complete technology stack, educational learning goals, and MVP vs post-MVP scope.
+- Synchronized `docs/ARCHITECTURE.md`, `docs/CURRENT_STATE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/TESTING.md`, `docs/SECURITY.md`, `docs/SETUP.md`, `docs/API_REFERENCE.md`, `docs/DATA_MODELS.md`, and `AGENTS.md` to cross-reference `docs/PROJECT_STRUCTURE.md` and reflect verified audit findings.
+- Updated `AGENTS.md` to define the 12-point **Mandatory Session-Start Workflow** requiring a repository-context review at the beginning of every session.
+- Clarified handling of sensitive artifacts (`.env`), virtual environments (`.venv/`), and bytecode caches (`__pycache__/`) across all documentation.
+
+---
+
+## [0.3.0] - 2026-10-25
+
+### Added
+- Created comprehensive repository-wide documentation suite:
+  - `AGENTS.md`: AI coding agent guidelines, invariants, runnable commands, and the **Mandatory 12-Step Agent Development Workflow**.
+  - `docs/PRODUCT_SPEC.md`: Product vision, problem statement, confirmed requirements, and acceptance criteria.
+  - `docs/ARCHITECTURE.md`: Verified and planned architecture, component responsibilities, and request flows.
+  - `docs/CURRENT_STATE.md`: Real-world verified feature status, known bugs, and the **Production-Readiness Evaluation** across 7 operational dimensions.
+  - `docs/ROADMAP.md`: Dependency-aware, prioritized development milestones.
+  - `docs/DECISIONS.md`: Architecture Decision Records (ADRs 001–009, including ADR-009 for the agent development workflow).
+  - `docs/TESTING.md`: Test runner configuration, coverage breakdown, and the **Mandatory Agent Testing Protocol**.
+  - `docs/SECURITY.md`: Security controls, threat checklist, and IDOR prevention documentation.
+  - `docs/SETUP.md`: Local development installation, environment variables checklist, and troubleshooting.
+  - `docs/API_REFERENCE.md`: Verified endpoint documentation with request/response schemas.
+  - `docs/DATA_MODELS.md`: Relational database schemas, types, indexes, and migration history.
+  - `docs/CHANGELOG.md`: Historical baseline changelog.
+
+---
+
+## [0.2.1] - 2026-10-24
+
+### Added
+- **Documents Module (Milestone 3):**
+  - Document ingestion pipeline supporting `.pdf`, `.txt`, and `.md` file formats.
+  - Content processor dispatcher (`app/modules/documents/processors/`).
+  - PDF text extraction and page counting via `pypdf`.
+  - Plain text & Markdown decoding with UTF-8 and Latin-1 fallback.
+  - Metadata computation (file size, MIME type, page count, word count, character count).
+  - File storage under `backend/storage/documents/<project_id>/`.
+  - Database table `documents` with cascade deletion linked to `projects.id` and `users.id` (Alembic migration `0a164dc7a4cc`).
+  - Document API endpoints:
+    - `POST /api/v1/projects/{project_id}/documents/upload`
+    - `GET /api/v1/projects/{project_id}/documents/`
+    - `GET /api/v1/documents/{document_id}`
+    - `GET /api/v1/documents/{document_id}/download`
+    - `DELETE /api/v1/documents/{document_id}`
+  - Automated test suite in `backend/tests/test_documents.py` (12 tests covering upload, download, deletion, validation, and cross-user isolation).
+
+---
+
+## [0.2.0] - 2026-10-04
+
+### Added
+- **Projects Module (Milestone 2):**
+  - `Project` database model with `owner_id` foreign key referencing `users.id` (Alembic migration `04ecc919e24c`).
+  - Pydantic schemas: `ProjectCreate`, `ProjectUpdate`, `ProjectResponse`.
+  - Project service layer with tenant ownership isolation (`backend/app/services/project_service.py`).
+  - Protected API endpoints under `/api/v1/projects/` (CRUD: `POST`, `GET`, `PATCH`, `DELETE`).
+  - Automated test suite in `backend/tests/test_projects.py` (9 tests verifying CRUD and tenant isolation).
+
+---
+
+## [0.1.0] - 2026-10-01
+
+### Added
+- **Foundations & Authentication (Milestone 1):**
+  - FastAPI application entrypoint (`backend/app/main.py`).
+  - SQLAlchemy 2.0 database engine and session factory (`backend/app/db/session.py`).
+  - Alembic database migration environment (`backend/migrations/`).
+  - Initial `users` table migration (`55a74566852c`).
+  - Supabase Auth external identity integration (`backend/app/core/supabase.py`).
+  - Schema migration adding `supabase_user_id` UUID column (`064e8f10a9af`).
+  - Automatic local user provisioning via `get_or_create_user()` in `backend/app/services/user_service.py`.
+  - Identity endpoint `GET /api/v1/users/me`.
+  - Isolated test harness with in-memory SQLite (`backend/tests/conftest.py`).
+  - Automated test suite in `backend/tests/test_users.py` (7 tests).

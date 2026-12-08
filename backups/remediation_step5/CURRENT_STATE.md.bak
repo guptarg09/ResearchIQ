@@ -1,0 +1,130 @@
+# ResearchIQ — Current Implementation State
+
+> **Status:** Verified Active State  
+> **Last Audit Date:** October 27, 2026  
+> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (41 passed, 1 warning in 3.82s)  
+> **Related Documents:** [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | [ROADMAP.md](ROADMAP.md) | [TESTING.md](TESTING.md) | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
+
+---
+
+## 1. Verified Working Features
+
+The following features have been verified by executing the automated test suite and inspecting active application source code:
+
+### 1.1 Authentication & User Identity (Milestone 1)
+- **Supabase Token Verification:** `get_current_user` extracts Bearer JWT and calls Supabase Auth SDK.
+- **Auto-Provisioning Local User:** `get_or_create_user` maps the Supabase UUID to a local integer `User.id` in PostgreSQL.
+- **Idempotency & Race Handling:** Repeated requests with the same token reuse the existing local database row. Concurrent creation conflicts are caught via `IntegrityError` rollback and safe user re-querying.
+- **Identity Endpoint:** `GET /api/v1/users/me` returns `UserResponse` with `id`, `supabase_user_id`, `email`, and `created_at`.
+- **Error Handling:** Unauthenticated requests receive 401; users without email receive 400; internal DB failures receive sanitized 500 without leaking credentials.
+
+### 1.2 Projects Module & Ownership Isolation (Milestone 2)
+- **Project CRUD Endpoints:**
+  - `POST /api/v1/projects/` creates a project owned by `current_user.id` (201 Created).
+  - `GET /api/v1/projects/` returns paginated list of user-owned projects (200 OK).
+  - `GET /api/v1/projects/{project_id}` retrieves project details (200 OK).
+  - `PATCH /api/v1/projects/{project_id}` updates name/description (200 OK).
+  - `DELETE /api/v1/projects/{project_id}` removes project from DB (204 No Content).
+- **Tenant Isolation:** A user cannot view, list, update, or delete projects belonging to another user (returns 404 Not Found to prevent existence leakage).
+- **Input Validation & Sanitization:** Project names are trimmed of leading/trailing whitespace. Empty or whitespace-only names fail with 422 Unprocessable Entity.
+
+### 1.3 Documents Module & File Ingestion (Milestone 3)
+- **Upload Endpoint:** `POST /api/v1/projects/{project_id}/documents/upload` accepts `.pdf`, `.txt`, `.md` multipart uploads.
+- **Upload Guards & Limits:**
+  - Bounded chunk streaming enforces a strict size ceiling (`MAX_UPLOAD_SIZE_BYTES`, default 25MB). Files exceeding the limit are rejected immediately with `413 Content Too Large` before buffering into RAM.
+  - PDF uploads require valid `%PDF-` magic header signatures; corrupted files or disguised executables are rejected with `400 Bad Request`.
+- **Non-Blocking Execution:** Heavy CPU text parsing, disk writes, and database operations run in AnyIO worker thread pools (`run_in_threadpool`), preventing event loop starvation for concurrent requests.
+- **Extraction Pipeline:**
+  - PDF text extraction and page counting via `pypdf`.
+  - Plain text & Markdown decoding with UTF-8 and Latin-1 fallback.
+- **Metadata Computation:** Computes file size, MIME type, page count, word count, character count.
+- **Transactional Consistency:** If database persistence fails during upload, temporary physical files on disk are automatically deleted. Deleting documents purges database records before unlinking physical files.
+- **Document Management Endpoints:**
+  - `GET /api/v1/projects/{project_id}/documents/` lists all documents for a project.
+  - `GET /api/v1/documents/{document_id}` returns metadata and full extracted text.
+  - `GET /api/v1/documents/{document_id}/download` streams raw file from disk.
+  - `DELETE /api/v1/documents/{document_id}` deletes DB record and removes physical file from disk.
+- **Deferred Text Loading:** `DocumentRepository.get_by_project` defers loading large `extracted_text` columns via `defer(Document.extracted_text)`. Project document listings load only metadata columns without incurring memory or network overhead. Detail lookups (`get_by_id`) eagerly load `extracted_text`.
+- **Cascade Deletion:** Database schema cascades deletion from projects to documents.
+
+---
+
+## 2. Incomplete & Planned Features
+
+| Feature Area | Current Status | What Is Missing |
+| :--- | :--- | :--- |
+| **Document Chunking** | **Planned (0%)** | No chunking algorithms, chunk data models, or chunk storage tables exist (Roadmap Milestone 1). |
+| **Vector Embeddings** | **Planned (0%)** | No embedding generation clients (OpenAI / sentence transformers) or embedding schemas (Roadmap Milestone 2). |
+| **PostgreSQL `pgvector`**| **Planned (0%)** | Extension is not enabled in migrations; no vector columns or similarity indexes. |
+| **Semantic / Hybrid Search**| **Planned (0%)** | No search endpoints, queries, or retrieval algorithms exist (Roadmap Milestone 3). |
+| **RAG & Citations** | **Planned (0%)** | No context assembler, prompt generator, LLM completion client, or citation validator (Roadmap Milestone 4). |
+| **Asynchronous Workers**| **Planned (0%)** | PDF extraction runs in worker threadpool; no Celery or background task queues (Milestone 5). |
+| **Knowledge Graph** | **Planned (0%)** | No graph database (Neo4j) integration, concept extraction, or relationship schemas. |
+| **Frontend UI** | **Planned (0%)** | No frontend repository, framework configuration, or UI components exist (Roadmap Milestone 6). |
+
+---
+
+## 3. Known Bugs, Risks & Architectural Debt
+
+### 🔴 High Severity
+1. **Test Suite Storage Disk Leakage (Resolved in Remediation Step 1):**
+   - Added autouse `isolate_storage` fixture in `backend/tests/conftest.py` using pytest `tmp_path`. Cleaned up 223 residual files in `backend/storage/documents/1/`. Verified zero file leakage.
+2. **Network Round-Trip on Every Authenticated Request:**
+   - `get_current_user` in `backend/app/api/dependencies.py` makes a synchronous HTTP request to Supabase on every single request.
+   - Adds ~150–350ms of network latency per call and causes complete API outage if Supabase is unreachable.
+   - *Fix Needed (Phase 2):* Migrate to local JWT signature verification using Supabase JWT secret or JWKS public key (ADR-007).
+3. **Orphaned Storage Files on Failed Transactions (Resolved in Remediation Step 1):**
+   - `DocumentService.upload_document` now wraps repository persistence in `try...except` and automatically deletes physical files if DB insertion fails.
+
+### 🟡 Medium Severity
+4. **Requirements Encoding & Incomplete Package List (Resolved in Remediation Step 2):**
+   - Converted `backend/requirements.txt` to standard UTF-8. Added pinned declarations for `supabase==2.32.0`, `PyJWT==2.15.1`, `cryptography==50.0.2`, and `email-validator==2.3.0`. Created `backend/requirements-dev.txt` for `pytest==9.1.1` and `httpx==0.28.1`.
+5. **Split Settings Configuration & Working Directory Drift (Resolved in Remediation Step 2):**
+   - Configured `prepend_sys_path = %(here)s` in `backend/alembic.ini` and normalized `env_file=(".env", "../.env", str(ROOT_ENV_PATH))` in `backend/app/core/config.py`. Created sanitized `.env.example`.
+6. **Missing CORS Middleware (Resolved in Remediation Step 3):**
+   - Registered `CORSMiddleware` in `backend/app/main.py` using `Settings.CORS_ORIGINS` (defaulting to `http://localhost:5173` and `http://localhost:3000`).
+7. **Synchronous File Processing on Event Loop (Resolved in Remediation Step 3):**
+   - Refactored `upload_document` to offload CPU-heavy text extraction, disk writes, and database operations to worker thread pools via `run_in_threadpool`.
+
+### 🟢 Low Severity
+8. **Deprecated `datetime.utcnow()` Usage (Resolved in Remediation Step 4):**
+   - Replaced all deprecated `datetime.utcnow` defaults and `onupdate` hooks across `User`, `Project`, and `Document` models with timezone-aware `lambda: datetime.now(timezone.utc)`. Eliminated 112 deprecation warnings.
+9. **Dead Code & Proxy Shims (Resolved in Step 7):**
+   - All legacy deprecation bridges and horizontal directories were eliminated.
+
+---
+
+## 4. Test Suite Summary
+
+- **Total Tests:** 41
+- **Passed:** 41 (100%)
+- **Failed:** 0
+- **Warnings:** 1 (Starlette testclient warning)
+- **Duration:** 3.82 seconds
+- **Test Database:** In-memory SQLite with `StaticPool` (isolated per test function).
+- **Test File Storage:** Isolated via temporary pytest directory (`tmp_path`); zero residual disk files.
+
+---
+
+## 5. Repository Checkpoint
+
+- **Git Status:** Workspace `D:\ResearchIQ` is not yet a Git repository (`.git` is absent).
+- **Ignored Directory Note:** `details/` is currently unversioned. Ensure `.gitignore` explicitly includes `details/` when `git init` is performed.
+
+---
+
+## 6. Production-Readiness Evaluation & Operational Needs
+
+> [!WARNING]
+> **Production Status: NOT Production-Ready.**
+> ResearchIQ cannot be marked production-ready merely because it runs locally and passes unit tests. Production readiness requires verified controls across all seven operational dimensions below.
+
+| Operational Dimension | Current Local State | Production Requirement | Status |
+| :--- | :--- | :--- | :--- |
+| **Testing** | 28 unit/integration tests running in-memory | End-to-end integration tests, load/stress tests, CI automation, test isolation on disk | **Incomplete** |
+| **Security** | Auth checked via remote Supabase SDK; basic tenant isolation | Local JWT signature verification, CORS headers, rate limiting, file upload virus scanning, secure cookie handling | **Incomplete** |
+| **Configuration** | Distributed `Settings` loading raw `.env` | Centralized `config.py` with environment-specific profiles (dev, test, prod), secrets manager injection | **Incomplete** |
+| **Observability** | Standard Uvicorn console printing | Structured JSON logging, Prometheus metrics, distributed tracing (OpenTelemetry), Sentry error reporting | **Missing** |
+| **Deployment** | Manual PowerShell `uvicorn` invocation | Docker containerization, multi-stage builds, Gunicorn/Uvicorn process manager, reverse proxy (Nginx/Caddy) | **Missing** |
+| **Backups & Recovery** | Local PostgreSQL instance | Automated daily PostgreSQL WAL archiving, point-in-time recovery (PITR), off-site S3 backup replication | **Missing** |
+| **Task Execution** | Synchronous file processing in HTTP thread | Out-of-process background worker queue (Celery/Redis) with retries and dead-letter queues | **Missing** |

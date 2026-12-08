@@ -17,6 +17,7 @@ class ChunkData:
     start_char_idx: int
     end_char_idx: int
     metadata: dict[str, Any]
+    page_number: int | None = None
 
 
 class RecursiveTextSplitter:
@@ -124,9 +125,39 @@ class RecursiveTextSplitter:
 
         return chunks
 
-    def create_chunks(self, text: str) -> list[ChunkData]:
+    @staticmethod
+    def _resolve_page_number(
+        start_char_idx: int,
+        end_char_idx: int,
+        page_spans: list[tuple[int, int, int]] | None,
+    ) -> int | None:
+        """Resolve the primary 1-based page number overlapping [start_char_idx, end_char_idx)."""
+        if not page_spans:
+            return None
+
+        best_page: int | None = None
+        best_overlap = -1
+        for page_num, span_start, span_end in page_spans:
+            overlap = min(end_char_idx, span_end) - max(start_char_idx, span_start)
+            if overlap > best_overlap:
+                best_overlap = overlap
+                best_page = page_num
+
+        if best_overlap > 0:
+            return best_page
+
+        for page_num, span_start, span_end in page_spans:
+            if span_start <= start_char_idx <= span_end:
+                return page_num
+        return page_spans[-1][0]
+
+    def create_chunks(
+        self,
+        text: str,
+        page_spans: list[tuple[int, int, int]] | None = None,
+    ) -> list[ChunkData]:
         """
-        Splits text and computes positional metadata for each chunk.
+        Splits text and computes positional metadata and page numbers for each chunk.
         """
         chunk_strings = self.split_text(text)
         if not chunk_strings:
@@ -156,10 +187,14 @@ class RecursiveTextSplitter:
                 end_char_idx = search_cursor + char_count
                 search_cursor = end_char_idx
 
-            metadata = {
+            page_number = self._resolve_page_number(start_char_idx, end_char_idx, page_spans)
+
+            metadata: dict[str, Any] = {
                 "start_char_idx": start_char_idx,
                 "end_char_idx": end_char_idx,
             }
+            if page_number is not None:
+                metadata["page_number"] = page_number
 
             results.append(
                 ChunkData(
@@ -169,6 +204,7 @@ class RecursiveTextSplitter:
                     start_char_idx=start_char_idx,
                     end_char_idx=end_char_idx,
                     metadata=metadata,
+                    page_number=page_number,
                 )
             )
 

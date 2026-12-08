@@ -1,0 +1,169 @@
+import os
+from pathlib import Path
+import uuid
+from fastapi import HTTPException, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.modules.documents.models import Document
+from app.modules.documents.processors import is_supported_file, process_document_content
+from app.modules.documents.repository import DocumentRepository
+from app.modules.projects import service as project_service
+
+# Base storage directory for uploaded files (backend/storage/documents)
+STORAGE_DIR = Path(__file__).resolve().parents[3] / "storage" / "documents"
+
+
+class DocumentService:
+    """
+    Business logic layer for managing research documents.
+    Handles storage, extraction pipelines, ownership validation, and persistence.
+    """
+
+    @classmethod
+    def get_storage_path(cls, project_id: int) -> Path:
+        target_dir = STORAGE_DIR / str(project_id)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        return target_dir
+
+    @classmethod
+    async def upload_document(
+        cls,
+        db: Session,
+        *,
+        project_id: int,
+        owner_id: int,
+        file: UploadFile,
+    ) -> Document:
+        # 1. Verify project exists and belongs to the authenticated user
+        project = project_service.get_project_by_id(
+            db=db,
+            project_id=project_id,
+            owner_id=owner_id,
+        )
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found",
+            )
+
+        filename = file.filename or "uploaded_file"
+        if not is_supported_file(filename):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported file format for '{filename}'. Allowed formats: .pdf, .txt, .md",
+            )
+
+        # 2. Read file content
+        file_bytes = await file.read()
+        if not file_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty",
+            )
+
+        # 3. Store file securely
+        project_dir = cls.get_storage_path(project_id)
+        unique_prefix = uuid.uuid4().hex[:10]
+        safe_name = f"{unique_prefix}_{Path(filename).name}"
+        saved_file_path = project_dir / safe_name
+
+        with open(saved_file_path, "wb") as f:
+            f.write(file_bytes)
+
+        # 4. Extract text and metadata
+        try:
+            extracted_text, metadata = process_document_content(
+                file_bytes=file_bytes,
+                filename=filename,
+                content_type=file.content_type,
+            )
+            doc_status = "processed"
+        except Exception:
+            extracted_text = None
+            metadata = None
+            doc_status = "failed"
+
+        page_count = metadata.page_count if metadata else None
+        file_type = metadata.file_type if metadata else (file.content_type or "application/octet-stream")
+
+        # 5. Persist via repository
+        return DocumentRepository.create(
+            db=db,
+            project_id=project_id,
+            owner_id=owner_id,
+            filename=filename,
+            file_type=file_type,
+            file_size=len(file_bytes),
+            file_path=str(saved_file_path),
+            extracted_text=extracted_text,
+            page_count=page_count,
+            status=doc_status,
+        )
+
+    @classmethod
+    def get_document(
+        cls,
+        db: Session,
+        *,
+        document_id: int,
+        owner_id: int,
+    ) -> Document:
+        document = DocumentRepository.get_by_id(
+            db=db,
+            document_id=document_id,
+            owner_id=owner_id,
+        )
+        if not document:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document not found",
+            )
+        return document
+
+    @classmethod
+    def list_documents(
+        cls,
+        db: Session,
+        *,
+        project_id: int,
+        owner_id: int,
+        skip: int = 0,
+        limit: int = 100,
+    ) -> list[Document]:
+        # Verify project ownership first
+        project = project_service.get_project_by_id(
+            db=db,
+            project_id=project_id,
+            owner_id=owner_id,
+        )
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found",
+            )
+
+        return DocumentRepository.get_by_project(
+            db=db,
+            project_id=project_id,
+            owner_id=owner_id,
+            skip=skip,
+            limit=limit,
+        )
+
+    @classmethod
+    def delete_document(
+        cls,
+        db: Session,
+        *,
+        document_id: int,
+        owner_id: int,
+    ) -> None:
+        document = cls.get_document(db=db, document_id=document_id, owner_id=owner_id)
+        # Delete local file if it exists
+        if document.file_path and os.path.exists(document.file_path):
+            try:
+                os.remove(document.file_path)
+            except OSError:
+                pass
+
+        DocumentRepository.delete(db=db, document=document)

@@ -1,0 +1,47 @@
+from pathlib import Path
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Resolve project root directory (D:\ResearchIQ)
+ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_ENV_PATH = ROOT_DIR / ".env"
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "ResearchIQ API"
+    VERSION: str = "0.1.0"
+    API_V1_STR: str = "/api/v1"
+
+    # Database
+    DATABASE_URL: str
+
+    # Supabase Authentication
+    SUPABASE_URL: str
+    SUPABASE_KEY: str
+
+    # CORS Allowed Origins
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+    ]
+
+    # File Upload Limits (Default: 25 MB)
+    MAX_UPLOAD_SIZE_BYTES: int = 25 * 1024 * 1024
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def assemble_cors_origins(cls, v: str | list[str]) -> list[str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip() for i in v.split(",") if i.strip()]
+        return v
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env", str(ROOT_ENV_PATH)),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()
+
+__all__ = ["Settings", "settings"]

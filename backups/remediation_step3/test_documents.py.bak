@@ -1,0 +1,291 @@
+import io
+import uuid
+from types import SimpleNamespace
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def mock_supabase_auth(monkeypatch):
+    from app.api import dependencies
+
+    user_a = SimpleNamespace(
+        id=uuid.UUID("a1111111-1111-4000-8000-111111111111"),
+        email="user_a@example.com",
+    )
+    user_b = SimpleNamespace(
+        id=uuid.UUID("b2222222-2222-4000-8000-222222222222"),
+        email="user_b@example.com",
+    )
+
+    def mock_get_user(token):
+        if token == "token-user-a":
+            return SimpleNamespace(user=user_a)
+        if token == "token-user-b":
+            return SimpleNamespace(user=user_b)
+        raise ValueError("Invalid token")
+
+    monkeypatch.setattr(dependencies.supabase.auth, "get_user", mock_get_user)
+
+
+@pytest.fixture
+def auth_user_a():
+    return {"Authorization": "Bearer token-user-a"}
+
+
+@pytest.fixture
+def auth_user_b():
+    return {"Authorization": "Bearer token-user-b"}
+
+
+@pytest.fixture
+def project_a(client, auth_user_a):
+    response = client.post(
+        "/api/v1/projects/",
+        headers=auth_user_a,
+        json={"name": "Quantum Research", "description": "Project for physics"},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_upload_text_document_success(client, auth_user_a, project_a):
+    file_content = b"This is a research document on quantum entanglement."
+    file = io.BytesIO(file_content)
+
+    response = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("quantum_notes.txt", file, "text/plain")},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["filename"] == "quantum_notes.txt"
+    assert data["file_type"] == "text/plain"
+    assert data["file_size"] == len(file_content)
+    assert data["project_id"] == project_a["id"]
+    assert data["status"] == "processed"
+    assert data["page_count"] == 1
+
+
+def test_upload_markdown_document_success(client, auth_user_a, project_a):
+    file_content = b"# Research Overview\n\n- Finding 1\n- Finding 2"
+    file = io.BytesIO(file_content)
+
+    response = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("overview.md", file, "text/markdown")},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["filename"] == "overview.md"
+    assert data["file_type"] == "text/markdown"
+
+
+def test_upload_empty_file_fails(client, auth_user_a, project_a):
+    empty_file = io.BytesIO(b"")
+
+    response = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("empty.txt", empty_file, "text/plain")},
+    )
+
+    assert response.status_code == 400
+    assert "empty" in response.json()["detail"].lower()
+
+
+def test_upload_unsupported_file_fails(client, auth_user_a, project_a):
+    file = io.BytesIO(b"binary payload")
+
+    response = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("malicious.exe", file, "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+    assert "unsupported" in response.json()["detail"].lower()
+
+
+def test_upload_to_nonexistent_project_fails(client, auth_user_a):
+    file = io.BytesIO(b"Some text")
+
+    response = client.post(
+        "/api/v1/projects/99999/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("notes.txt", file, "text/plain")},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Project not found"
+
+
+def test_upload_to_other_users_project_forbidden(client, auth_user_a, auth_user_b, project_a):
+    # User B attempts to upload a document to User A's project
+    file = io.BytesIO(b"Infiltrating project")
+
+    response = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_b,
+        files={"file": ("hack.txt", file, "text/plain")},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Project not found"
+
+
+def test_list_documents(client, auth_user_a, project_a):
+    for i in range(2):
+        file = io.BytesIO(f"Document content {i}".encode("utf-8"))
+        client.post(
+            f"/api/v1/projects/{project_a['id']}/documents/upload",
+            headers=auth_user_a,
+            files={"file": (f"doc_{i}.txt", file, "text/plain")},
+        )
+
+    response = client.get(
+        f"/api/v1/projects/{project_a['id']}/documents/",
+        headers=auth_user_a,
+    )
+    assert response.status_code == 200
+    docs = response.json()
+    assert len(docs) == 2
+
+
+def test_list_documents_other_user_forbidden(client, auth_user_b, project_a):
+    response = client.get(
+        f"/api/v1/projects/{project_a['id']}/documents/",
+        headers=auth_user_b,
+    )
+    assert response.status_code == 404
+
+
+def test_get_document_detail_with_extracted_text(client, auth_user_a, project_a):
+    raw_text = "Important key finding from the research paper."
+    file = io.BytesIO(raw_text.encode("utf-8"))
+
+    upload_res = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("paper.txt", file, "text/plain")},
+    )
+    doc_id = upload_res.json()["id"]
+
+    res = client.get(
+        f"/api/v1/documents/{doc_id}",
+        headers=auth_user_a,
+    )
+    assert res.status_code == 200
+    doc_data = res.json()
+    assert doc_data["id"] == doc_id
+    assert doc_data["extracted_text"] == raw_text
+
+
+def test_get_other_users_document_forbidden(client, auth_user_a, auth_user_b, project_a):
+    file = io.BytesIO(b"Secret research")
+    upload_res = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("secret.txt", file, "text/plain")},
+    )
+    doc_id = upload_res.json()["id"]
+
+    res = client.get(
+        f"/api/v1/documents/{doc_id}",
+        headers=auth_user_b,
+    )
+    assert res.status_code == 404
+
+
+def test_download_document_success(client, auth_user_a, project_a):
+    file_bytes = b"Exact byte content of the research file."
+    file = io.BytesIO(file_bytes)
+    upload_res = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("download_test.txt", file, "text/plain")},
+    )
+    doc_id = upload_res.json()["id"]
+
+    res = client.get(
+        f"/api/v1/documents/{doc_id}/download",
+        headers=auth_user_a,
+    )
+    assert res.status_code == 200
+    assert res.content == file_bytes
+
+
+def test_delete_document_success(client, auth_user_a, project_a):
+    file = io.BytesIO(b"To be deleted")
+    upload_res = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("delete_me.txt", file, "text/plain")},
+    )
+    doc_id = upload_res.json()["id"]
+
+    del_res = client.delete(
+        f"/api/v1/documents/{doc_id}",
+        headers=auth_user_a,
+    )
+    assert del_res.status_code == 204
+
+    # Verify document no longer exists
+    get_res = client.get(
+        f"/api/v1/documents/{doc_id}",
+        headers=auth_user_a,
+    )
+    assert get_res.status_code == 404
+
+
+def test_upload_document_cleans_up_file_on_database_failure(client, auth_user_a, project_a, monkeypatch):
+    """
+    Verifies that if DocumentRepository.create raises an exception, the written
+    file on disk is removed and not left orphaned.
+    """
+    from app.modules.documents.repository import DocumentRepository
+    from app.modules.documents.service import DocumentService
+
+    def mock_create_failure(*args, **kwargs):
+        raise RuntimeError("Simulated database failure during document persistence")
+
+    monkeypatch.setattr(DocumentRepository, "create", mock_create_failure)
+
+    storage_path = DocumentService.get_storage_path(project_a["id"])
+
+    file = io.BytesIO(b"Data that should not linger on disk")
+    with pytest.raises(RuntimeError, match="Simulated database failure"):
+        client.post(
+            f"/api/v1/projects/{project_a['id']}/documents/upload",
+            headers=auth_user_a,
+            files={"file": ("orphan_test.txt", file, "text/plain")},
+        )
+
+    # Verify no file remains in the project directory
+    remaining_files = list(storage_path.glob("*orphan_test.txt"))
+    assert len(remaining_files) == 0
+
+
+def test_storage_isolation_keeps_development_storage_clean(client, auth_user_a, project_a):
+    """
+    Verifies that running document upload tests uses isolated temporary storage
+    and does not write to backend/storage/documents/.
+    """
+    from pathlib import Path
+    dev_storage = Path(__file__).resolve().parents[1] / "storage" / "documents" / "1"
+
+    file = io.BytesIO(b"Isolation verification content")
+    upload_res = client.post(
+        f"/api/v1/projects/{project_a['id']}/documents/upload",
+        headers=auth_user_a,
+        files={"file": ("isolation_check.txt", file, "text/plain")},
+    )
+    assert upload_res.status_code == 201
+
+    if dev_storage.exists():
+        residual_in_dev = list(dev_storage.glob("*isolation_check.txt"))
+        assert len(residual_in_dev) == 0
+

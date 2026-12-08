@@ -57,6 +57,11 @@ class DocumentChunk(Base):
         nullable=False,
     )
 
+    page_number: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
     chunk_metadata: Mapped[dict[str, Any] | None] = mapped_column(
         "metadata",
         JSON,
