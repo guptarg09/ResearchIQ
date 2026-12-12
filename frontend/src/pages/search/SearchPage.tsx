@@ -107,7 +107,7 @@ export const SearchPage: React.FC = () => {
           <span>Semantic Literature Search</span>
         </h1>
         <p className="text-sm text-slate-500">
-          Search across document chunks using 1024-dimensional BGE-M3 vector embeddings and cosine similarity.
+          Search across document chunks using 1024-dimensional Qwen3 vector embeddings and cosine similarity.
         </p>
       </div>
 
@@ -226,7 +226,7 @@ export const SearchPage: React.FC = () => {
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900">Executing Vector Search</h3>
             <p className="text-xs text-slate-600 max-w-md mx-auto">
-              Generating 1024-dimensional query vector with BGE-M3 and scanning project chunks by cosine similarity...
+              Generating 1024-dimensional query vector with Qwen3 and scanning project chunks by cosine similarity...
             </p>
           </div>
         </Card>

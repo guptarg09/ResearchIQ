@@ -88,7 +88,7 @@ D:\ResearchIQ\
 │       │   ├── projects/               # Projects Management
 │       │   │   └── ProjectsPage.tsx    # Project grid, interactive details & document listing
 │       │   ├── search/                 # Semantic Literature Search
-│       │   │   └── SearchPage.tsx      # BGE-M3 vector query interface & ranked chunk passages
+│       │   │   └── SearchPage.tsx      # Qwen3 vector query interface & ranked chunk passages
 │       │   ├── ai-research/            # AI Research Assistant
 │       │   │   └── AIResearchPage.tsx  # Grounded RAG roadmap status & verified alternative links
 │       │   ├── knowledge-graph/        # Knowledge Graph
@@ -144,7 +144,8 @@ D:\ResearchIQ\
     │       ├── 13b084f768d2_create_document_chunks_table.py
     │       ├── 9b11144099ae_add_embedding_to_document_chunks.py
     │       ├── c2d7816d2353_add_chunk_page_number_and_hnsw_index.py
-    │       └── 7fa8e486a10e_add_conversations_and_messages_tables.py
+    │       ├── 7fa8e486a10e_add_conversations_and_messages_tables.py
+    │       └── 36792ab30053_add_embedding_model_to_document_chunks.py
     │
     ├── storage/                        # Local Physical File Storage
     │   └── documents/                  # Uploaded document files sandboxed by project_id
@@ -156,7 +157,7 @@ D:\ResearchIQ\
     │   │   ├── __init__.py
     │   │   ├── test_auth_jwt.py        # JWKS ES256 authentication, caching, validation
     │   │   ├── test_chunks.py          # Recursive chunker, page_number spans, persistence
-    │   │   ├── test_embeddings.py      # SafeVector dialect validation & BGE-M3 service
+    │   │   ├── test_embeddings.py      # SafeVector dialect & Cloudflare embedding factory tests
     │   │   └── test_summarization.py   # Executive summary & extractive/LLM notes engine
     │   └── integration/                # FastAPI endpoint & multi-module workflow tests
     │       ├── __init__.py
@@ -190,10 +191,11 @@ D:\ResearchIQ\
         │
         ├── ai/                         # AI Model Abstractions & Prompt Templates
         │   ├── __init__.py
+        │   ├── exceptions.py           # Typed AI provider, auth, rate-limit, quota & timeout errors
         │   ├── notes.py                # Per-document study notes generation service
         │   ├── summarizer.py           # Per-document executive summary generation service
-        │   ├── llm/                    # LLM client abstractions (base, local, openai, factory)
-        │   ├── embeddings/             # BGE-M3 offline embedding service (base, bge_m3, factory)
+        │   ├── llm/                    # LLM client abstractions (base, openrouter, local, factory)
+        │   ├── embeddings/             # Embedding services (base, cloudflare, factory)
         │   └── prompts/                # Structured XML RAG & summarization prompt builders
         │
         └── modules/                    # Domain Feature Modules (Fully Co-located per ADR-006)

@@ -6,6 +6,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.ai.exceptions import AIQuotaExhaustedError
 from app.ai.llm import (
     GroundedRagDraft,
     LocalExtractiveLLMClient,
@@ -13,6 +14,7 @@ from app.ai.llm import (
     format_rag_context,
     set_llm_client,
 )
+from app.core.config import settings
 from app.core.security import AuthenticatedUser
 from app.modules.chunks.models import DocumentChunk
 from app.modules.conversations.models import ConversationMessage
@@ -121,6 +123,7 @@ def test_rag_query_grounded_citations_and_persistence(client, auth_headers, db_s
         content="Multi-head attention allows the model to jointly attend to information from different subspaces.",
         character_count=96,
         embedding=vec_match,
+        embedding_model=settings.EMBEDDING_MODEL,
     )
     db_session.add(chunk)
     db_session.commit()
@@ -191,6 +194,7 @@ def test_rag_citation_verifier_drops_fabricated_chunk_ids(client, auth_headers, 
         content="Verified retrieval findings with cosine similarity search.",
         character_count=58,
         embedding=[1.0] + [0.0] * 1023,
+        embedding_model=settings.EMBEDDING_MODEL,
     )
     db_session.add(chunk)
     db_session.commit()
@@ -334,3 +338,138 @@ def test_rag_multi_turn_history_tenant_isolation_and_delete(client, auth_headers
         select(ConversationMessage).where(ConversationMessage.conversation_id == conv_id)
     ).all()
     assert remaining_msgs == []
+
+
+def test_cloud_providers_ingestion_search_and_rag_end_to_end(client, auth_headers, db_session, monkeypatch):
+    """End-to-end integration test with mocked Cloudflare embeddings and OpenRouter LLM responses."""
+    import io
+    import json
+    import httpx
+    from app.ai.embeddings import set_embedding_service
+    from app.ai.embeddings.cloudflare import CloudflareEmbeddingService
+    from app.ai.embeddings import cloudflare as cf_mod
+    from app.ai.llm import set_llm_client
+    from app.ai.llm.openrouter import OpenRouterLLMClient
+    from app.ai.llm import openrouter as or_mod
+
+    cf_vec = [1.0] + [0.0] * 1023
+
+    class _FakeHttpClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            if "api.cloudflare.com" in url:
+                texts = json["text"]
+                return httpx.Response(
+                    status_code=200,
+                    json={"success": True, "result": {"shape": [len(texts), 1024], "data": [cf_vec for _ in texts]}, "errors": []},
+                    request=httpx.Request("POST", url),
+                )
+            user_prompt = json["messages"][1]["content"]
+            if "Question:" in user_prompt:
+                # Extract chunk_id from <source chunk_id="...">
+                import re
+                m = re.search(r'chunk_id="(\d+)"', user_prompt)
+                cid = int(m.group(1)) if m else 1
+                payload = {
+                    "answer": "Gemma 4 synthesized an answer citing the uploaded paper [cloud_paper.txt].",
+                    "cited_chunk_ids": [cid],
+                    "grounded": True,
+                }
+            elif "executive_summary" in json["messages"][0]["content"]:
+                payload = {
+                    "title": "Cloud Paper",
+                    "executive_summary": "Demonstrates free-tier Cloudflare and OpenRouter pipeline integration.",
+                    "main_topic": "Cloud AI Retrieval",
+                    "key_findings": ["1024-dim Cloudflare Qwen3 retrieval works"],
+                    "key_arguments": ["Free-tier models enforce strict safeguards"],
+                    "conclusions": ["End-to-end pipeline verified"],
+                }
+            else:
+                payload = {
+                    "title": "Cloud Paper Notes",
+                    "topic_headings": ["Cloud Retrieval"],
+                    "key_points": ["Zero paid fallback"],
+                    "definitions": [{"term": "RAG", "definition": "Retrieval-Augmented Generation"}],
+                    "important_concepts": ["Qwen3", "Gemma 4"],
+                    "takeaways": ["Preserves existing schemas"],
+                }
+            return httpx.Response(
+                status_code=200,
+                json={"choices": [{"message": {"content": f"{json_dumps(payload)}"}}]},
+                request=httpx.Request("POST", url),
+            )
+
+    json_dumps = json.dumps
+    monkeypatch.setattr(cf_mod.httpx, "Client", _FakeHttpClient)
+    monkeypatch.setattr(or_mod.httpx, "Client", _FakeHttpClient)
+
+    cf_service = CloudflareEmbeddingService(account_id="acct-e2e", api_token="tok-e2e", sleep_fn=lambda _s: None)
+    or_client = OpenRouterLLMClient(api_key="or-e2e", sleep_fn=lambda _s: None)
+    monkeypatch.setattr(search_service_module, "get_embedding_service", lambda: cf_service)
+    monkeypatch.setattr(rag_service_module, "get_llm_client", lambda: or_client)
+    set_embedding_service(cf_service)
+    set_llm_client(or_client)
+
+    proj_id = client.post(
+        "/api/v1/projects/",
+        json={"name": "Cloud E2E Project"},
+        headers=auth_headers["user_a"],
+    ).json()["id"]
+
+    upload_res = client.post(
+        f"/api/v1/projects/{proj_id}/documents/upload",
+        headers=auth_headers["user_a"],
+        files={"file": ("cloud_paper.txt", io.BytesIO(b"Cloudflare Workers AI and OpenRouter enable grounded literature discovery."), "text/plain")},
+    )
+    assert upload_res.status_code == 201
+    doc_id = upload_res.json()["id"]
+
+    doc_detail = client.get(f"/api/v1/documents/{doc_id}", headers=auth_headers["user_a"]).json()
+    assert doc_detail["status"] == "completed"
+    assert doc_detail["summary"]["main_topic"] == "Cloud AI Retrieval"
+    assert doc_detail["structured_notes"]["title"] == "Cloud Paper Notes"
+
+    chunks = db_session.scalars(select(DocumentChunk).where(DocumentChunk.document_id == doc_id)).all()
+    assert len(chunks) == 1
+    assert chunks[0].embedding_model == "@cf/qwen/qwen3-embedding-0.6b"
+
+    search_res = client.post(
+        f"/api/v1/projects/{proj_id}/search",
+        json={"query": "grounded literature discovery", "limit": 5},
+        headers=auth_headers["user_a"],
+    )
+    assert search_res.status_code == 200
+    assert search_res.json()["total_results"] == 1
+
+    rag_res = client.post(
+        f"/api/v1/projects/{proj_id}/rag/query",
+        json={"query": "What does cloud_paper discuss?"},
+        headers=auth_headers["user_a"],
+    )
+    assert rag_res.status_code == 200
+    rag_payload = rag_res.json()
+    assert rag_payload["grounded"] is True
+    assert rag_payload["citations"][0]["chunk_id"] == chunks[0].id
+    assert rag_payload["citations"][0]["document_filename"] == "cloud_paper.txt"
+
+    # Quota exhaustion on OpenRouter propagates cleanly as HTTP 429 with zero silent fallback
+    class _QuotaFailLLM:
+        def generate_rag_answer(self, **_kwargs):
+            raise AIQuotaExhaustedError("OpenRouter RPD reached", provider="openrouter")
+
+    monkeypatch.setattr(rag_service_module, "get_llm_client", lambda: _QuotaFailLLM())
+    quota_res = client.post(
+        f"/api/v1/projects/{proj_id}/rag/query",
+        json={"query": "Trigger quota error"},
+        headers=auth_headers["user_a"],
+    )
+    assert quota_res.status_code == 429
+    assert "no paid fallback" in quota_res.json()["detail"].lower()

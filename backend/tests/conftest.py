@@ -113,3 +113,35 @@ def isolate_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(DocumentService, "get_storage_path", classmethod(mock_get_storage_path))
     yield temp_storage
 
+
+@pytest.fixture(autouse=True)
+def isolate_ai_providers():
+    """
+    Injects fast offline test doubles for embeddings and LLM clients so ordinary test runs
+    never consume real Cloudflare Workers AI or OpenRouter free-tier API quotas.
+    Tests validating real cloud adapters override these singletons or instantiate directly.
+    """
+    from app.ai.embeddings import set_embedding_service
+    from app.ai.llm import LocalExtractiveLLMClient, set_llm_client
+    from app.core.config import settings
+
+    class _TestMockEmbeddingService:
+        model_name = settings.EMBEDDING_MODEL
+
+        def embed_texts(self, texts: list[str]) -> list[list[float]]:
+            if not texts:
+                return []
+            return [[1.0] + [0.0] * (settings.EMBEDDING_DIMENSION - 1) for _ in texts]
+
+        def embed_query(self, query: str) -> list[float]:
+            return [1.0] + [0.0] * (settings.EMBEDDING_DIMENSION - 1)
+
+    set_embedding_service(_TestMockEmbeddingService())
+    set_llm_client(LocalExtractiveLLMClient())
+    try:
+        yield
+    finally:
+        set_embedding_service(None)
+        set_llm_client(None)
+
+

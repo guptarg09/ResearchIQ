@@ -1,16 +1,15 @@
 #!/usr/bin/env python
 """
-ResearchIQ — Embedding Backfill Utility (Milestone 5.3)
+ResearchIQ — Embedding Backfill Utility
 
-Safely populates missing 1024-dimensional BGE-M3 embeddings for existing document chunks.
+Safely populates missing or re-embeds 1024-dimensional Cloudflare Workers AI (@cf/qwen/qwen3-embedding-0.6b) embeddings for existing document chunks.
 
 Design & Concurrency Safeguards:
   1. Reads bounded batches of chunk IDs and content in a short-lived read transaction that exits immediately.
-  2. Runs offline BGE-M3 model inference strictly outside database transactions (zero DB locks during compute).
+  2. Runs Cloudflare Workers AI embedding generation strictly outside database transactions (zero DB locks during network I/O).
   3. Pre-validates generated vectors: checks exact dimension (1024), rejects non-finite values (NaN/Inf),
      handles overflow, and strictly rejects boolean values.
-  4. Starts a new write transaction per batch and applies updates using conditional SQL:
-       UPDATE document_chunks SET embedding = :vec WHERE id = :id AND embedding IS NULL
+  4. Starts a new write transaction per batch and applies atomic updates updating embedding and embedding_model together.
   5. Treats rowcount == 0 strictly as 'skipped/not updated' (handles rows populated concurrently or removed).
   6. Commits each batch independently; failures at batch N leave batches 1..N-1 safely committed.
 
@@ -21,9 +20,9 @@ Invocation from backend directory (D:\\ResearchIQ\\backend):
   ..\\.venv\\Scripts\\python.exe scripts\\backfill_embeddings.py
 """
 
+import argparse
 import logging
 import math
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -33,7 +32,8 @@ _backend_root = Path(__file__).resolve().parents[1]
 if str(_backend_root) not in sys.path:
     sys.path.insert(0, str(_backend_root))
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
+from app.core.config import settings
 from app.db.session import SessionLocal
 from app.modules.chunks.models import DocumentChunk
 from app.ai.embeddings import get_embedding_service
@@ -89,30 +89,44 @@ def validate_vector(vector: Any) -> list[float]:
     return validated
 
 
-def backfill_embeddings(batch_size: int = BATCH_SIZE) -> dict[str, int]:
+def backfill_embeddings(batch_size: int = BATCH_SIZE, *, reembed: bool = False) -> dict[str, int]:
     """
-    Executes batched backfill of missing embeddings in document_chunks.
+    Executes batched backfill of missing (or mismatched when reembed=True) embeddings in document_chunks.
+    Preserves all chunk IDs, document IDs, page numbers, and metadata.
     Returns summary statistics: {'updated': count, 'skipped': count}.
     """
-    logger.info("Initializing BGE-M3 embedding service for backfill...")
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
+
+    logger.info("Initializing configured embedding service for backfill (reembed=%s)...", reembed)
     embedding_service = get_embedding_service()
+    target_model = getattr(embedding_service, "model_name", None) or settings.EMBEDDING_MODEL
 
     total_updated = 0
     total_skipped = 0
     last_id = 0
 
-    logger.info("Starting batched backfill (batch_size=%d)...", batch_size)
+    logger.info("Starting batched backfill (target_model=%s, batch_size=%d)...", target_model, batch_size)
 
     while True:
         # =====================================================================
         # Step 1: Read bounded batch & immediately end read transaction
         # =====================================================================
         with SessionLocal() as read_session:
+            filter_expr = (
+                or_(
+                    DocumentChunk.embedding.is_(None),
+                    DocumentChunk.embedding_model.is_(None),
+                    DocumentChunk.embedding_model != target_model,
+                )
+                if reembed
+                else DocumentChunk.embedding.is_(None)
+            )
             stmt = (
                 select(DocumentChunk.id, DocumentChunk.content)
                 .where(
                     DocumentChunk.id > last_id,
-                    DocumentChunk.embedding.is_(None),
+                    filter_expr,
                 )
                 .order_by(DocumentChunk.id.asc())
                 .limit(batch_size)
@@ -164,14 +178,25 @@ def backfill_embeddings(batch_size: int = BATCH_SIZE) -> dict[str, int]:
                 batch_skipped = 0
 
                 for chunk_id, vector in zip(chunk_ids, validated_vectors, strict=True):
-                    # Conditional SQL update: matches chunk_id AND verifies embedding is still NULL
+                    update_filter = (
+                        or_(
+                            DocumentChunk.embedding.is_(None),
+                            DocumentChunk.embedding_model.is_(None),
+                            DocumentChunk.embedding_model != target_model,
+                        )
+                        if reembed
+                        else DocumentChunk.embedding.is_(None)
+                    )
                     update_stmt = (
                         update(DocumentChunk)
                         .where(
                             DocumentChunk.id == chunk_id,
-                            DocumentChunk.embedding.is_(None),
+                            update_filter,
                         )
-                        .values(embedding=vector)
+                        .values(
+                            embedding=vector,
+                            embedding_model=target_model,
+                        )
                     )
                     result = write_session.execute(update_stmt)
 
@@ -215,5 +240,13 @@ def backfill_embeddings(batch_size: int = BATCH_SIZE) -> dict[str, int]:
 
 
 if __name__ == "__main__":
-    backfill_embeddings()
+    parser = argparse.ArgumentParser(description="Safely backfill or re-embed document_chunks.")
+    parser.add_argument("--batch-size", type=int, default=BATCH_SIZE, help="Batch size per inference call.")
+    parser.add_argument(
+        "--reembed",
+        action="store_true",
+        help="Explicitly regenerate embeddings for chunks whose embedding_model differs from settings.EMBEDDING_MODEL.",
+    )
+    args = parser.parse_args()
+    backfill_embeddings(batch_size=args.batch_size, reembed=args.reembed)
 

@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.types import SafeVector
 from app.db.base import Base
-from app.ai.embeddings import BgeM3EmbeddingService, EmbeddingService
+from app.ai.embeddings import CloudflareEmbeddingService, EmbeddingService, get_embedding_service, set_embedding_service
 from app.modules.chunks.models import DocumentChunk
 from app.modules.documents.models import Document
 from app.modules.documents.service import DocumentService
@@ -168,19 +168,40 @@ def test_safe_vector_sqlite_round_trip():
 
 
 # -----------------------------------------------------------------------------
-# Offline Embedding Service Tests
+# Embedding Factory & Consolidation Policy Tests
 # -----------------------------------------------------------------------------
 
 
-def test_offline_model_loading_missing_path_fails():
-    service = BgeM3EmbeddingService(model_path="C:\\NonExistent\\Model\\Path\\12345", device="cpu")
-    with pytest.raises(FileNotFoundError, match="BGE-M3 local model directory not found"):
-        service._load_model()
+def test_embedding_factory_allows_only_cloudflare(monkeypatch):
+    from app.ai.exceptions import AIConfigurationError
+    from app.core.config import ALLOWED_FREE_EMBEDDING_PROVIDERS, settings, validate_free_embedding_config
 
+    assert ALLOWED_FREE_EMBEDDING_PROVIDERS == {"cloudflare"}
 
-def test_embedding_service_bounded_concurrency():
-    service = BgeM3EmbeddingService(model_path="fake_path", device="cpu", max_concurrency=2)
-    assert service._inference_semaphore._value == 2
+    for legacy_provider in ("local", "bge-m3", "openai", "mock"):
+        with pytest.raises(ValueError):
+            validate_free_embedding_config(
+                provider=legacy_provider,
+                model="@cf/qwen/qwen3-embedding-0.6b",
+                allow_paid_models=False,
+            )
+
+        set_embedding_service(None)
+        monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", legacy_provider)
+        with pytest.raises(AIConfigurationError):
+            get_embedding_service()
+
+    set_embedding_service(None)
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "cloudflare")
+    monkeypatch.setattr(settings, "EMBEDDING_MODEL", "@cf/qwen/qwen3-embedding-0.6b")
+    monkeypatch.setattr(settings, "EMBEDDING_DIMENSION", 1024)
+    monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acct-test")
+    monkeypatch.setattr(settings, "CLOUDFLARE_API_TOKEN", "tok-test")
+    resolved = get_embedding_service()
+    assert isinstance(resolved, CloudflareEmbeddingService)
+    assert resolved.model_name == "@cf/qwen/qwen3-embedding-0.6b"
+    assert resolved.dimension == 1024
+    set_embedding_service(None)
 
 
 # -----------------------------------------------------------------------------
@@ -291,4 +312,232 @@ def test_document_processing_embedding_failure_rolls_back(db_session, tmp_path):
         ).all()
     )
     assert len(chunks) == 0
+
+
+# -----------------------------------------------------------------------------
+# Cloudflare Workers AI (@cf/qwen/qwen3-embedding-0.6b) & Free-Only Safeguards
+# -----------------------------------------------------------------------------
+
+
+def _make_fake_httpx_client_cls(handler):
+    class _FakeHttpxClient:
+        def __init__(self, *args, **kwargs):
+            self.kwargs = kwargs
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            return handler(url, headers, json)
+
+    return _FakeHttpxClient
+
+
+def _make_cf_response(status_code: int, body):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        status_code=status_code,
+        json=lambda: body,
+    )
+
+
+def test_cloudflare_embeddings_batch_order_dims_and_preprocessing(monkeypatch):
+    from app.ai.embeddings import cloudflare as cf_mod
+    from app.ai.embeddings.cloudflare import CloudflareEmbeddingService
+
+    captured_calls = []
+
+    def handler(url, headers, payload):
+        captured_calls.append((url, headers, payload))
+        texts = payload["text"]
+        vectors = []
+        for idx, _ in enumerate(texts):
+            # Intentionally unnormalized magnitudes (3.0) to verify L2 unit normalization
+            vec = [0.0] * 1024
+            vec[idx % 1024] = 3.0
+            vectors.append(vec)
+        return _make_cf_response(
+            200,
+            {"success": True, "result": {"shape": [len(texts), 1024], "data": vectors}, "errors": []},
+        )
+
+    monkeypatch.setattr(cf_mod.httpx, "Client", _make_fake_httpx_client_cls(handler))
+    service = CloudflareEmbeddingService(
+        account_id="acct-123",
+        api_token="cf-token-xyz",
+        batch_size=2,
+        sleep_fn=lambda _s: None,
+    )
+
+    assert service.embed_texts([]) == []
+    assert len(captured_calls) == 0
+
+    vectors = service.embed_texts(["  first chunk\x00 ", "second chunk", "third chunk"])
+    assert len(captured_calls) == 2
+    assert captured_calls[0][2] == {"text": ["first chunk", "second chunk"]}
+    assert captured_calls[1][2] == {"text": ["third chunk"]}
+    assert captured_calls[0][1]["Authorization"] == "Bearer cf-token-xyz"
+    assert len(vectors) == 3
+    for i, vec in enumerate(vectors):
+        assert len(vec) == 1024
+        norm = math.sqrt(sum(v * v for v in vec))
+        assert math.isclose(norm, 1.0, abs_tol=1e-6)
+        assert math.isclose(vec[i % 2], 1.0, abs_tol=1e-6)
+
+    q_vec = service.embed_query("  ﬁnding query string  ")
+    assert len(q_vec) == 1024
+    assert captured_calls[-1][2] == {"text": ["finding query string"]}
+
+
+def test_cloudflare_embeddings_error_classification_and_bounded_retries(monkeypatch):
+    import httpx
+    from app.ai.embeddings import cloudflare as cf_mod
+    from app.ai.embeddings.cloudflare import CloudflareEmbeddingService
+    from app.ai.exceptions import (
+        AIAuthenticationError,
+        AIInvalidResponseError,
+        AIProviderTimeoutError,
+        AIQuotaExhaustedError,
+        AIRateLimitError,
+    )
+
+    service = CloudflareEmbeddingService(
+        account_id="acct-123",
+        api_token="cf-token-xyz",
+        max_retries=2,
+        sleep_fn=lambda _s: None,
+    )
+
+    # 1. Authentication failure (no retries)
+    auth_calls = 0
+
+    def auth_handler(_u, _h, _j):
+        nonlocal auth_calls
+        auth_calls += 1
+        return _make_cf_response(401, {"success": False, "errors": [{"code": 10000, "message": "Invalid token"}]})
+
+    monkeypatch.setattr(cf_mod.httpx, "Client", _make_fake_httpx_client_cls(auth_handler))
+    with pytest.raises(AIAuthenticationError):
+        service.embed_texts(["alpha"])
+    assert auth_calls == 1
+
+    # 2. Daily neuron quota exhaustion (no retries, no fallback)
+    quota_calls = 0
+
+    def quota_handler(_u, _h, _j):
+        nonlocal quota_calls
+        quota_calls += 1
+        return _make_cf_response(
+            400,
+            {"success": False, "errors": [{"code": 4006, "message": "Daily free allocation of 10000 neurons exceeded"}]},
+        )
+
+    monkeypatch.setattr(cf_mod.httpx, "Client", _make_fake_httpx_client_cls(quota_handler))
+    with pytest.raises(AIQuotaExhaustedError):
+        service.embed_texts(["alpha"])
+    assert quota_calls == 1
+
+    # 3. Rate limit retries cleanly bounded (1 + max_retries = 3 attempts)
+    rl_calls = 0
+
+    def rl_handler(_u, _h, _j):
+        nonlocal rl_calls
+        rl_calls += 1
+        return _make_cf_response(429, {"success": False, "errors": [{"message": "Too many requests"}]})
+
+    monkeypatch.setattr(cf_mod.httpx, "Client", _make_fake_httpx_client_cls(rl_handler))
+    with pytest.raises(AIRateLimitError):
+        service.embed_texts(["alpha"])
+    assert rl_calls == 3
+
+    # 4. Timeout bounded retries
+    to_calls = 0
+
+    def to_handler(_u, _h, _j):
+        nonlocal to_calls
+        to_calls += 1
+        raise httpx.ReadTimeout("timed out")
+
+    monkeypatch.setattr(cf_mod.httpx, "Client", _make_fake_httpx_client_cls(to_handler))
+    with pytest.raises(AIProviderTimeoutError):
+        service.embed_texts(["alpha"])
+    assert to_calls == 3
+
+    # 5. Invalid dimension / non-finite / bool / malformed payload
+    bad_payloads = [
+        {"success": False, "errors": [{"message": "Internal failure"}]},
+        {"success": True, "result": {"data": [[1.0] * 10]}},
+        {"success": True, "result": {"data": [[True] + [0.0] * 1023]}},
+        {"success": True, "result": {"data": [[float("nan")] + [0.0] * 1023]}},
+        {"success": True, "result": {"data": [[0.0] * 1024]}},
+        {"success": True, "result": {"data": [[1.0] * 1024, [1.0] * 1024]}},
+    ]
+    for bad in bad_payloads:
+        monkeypatch.setattr(
+            cf_mod.httpx,
+            "Client",
+            _make_fake_httpx_client_cls(lambda _u, _h, _j, b=bad: _make_cf_response(200, b)),
+        )
+        with pytest.raises(AIInvalidResponseError):
+            service.embed_texts(["alpha"])
+
+
+def test_cloudflare_free_only_safeguards():
+    from app.ai.embeddings.cloudflare import CloudflareEmbeddingService
+    from app.ai.exceptions import AIConfigurationError, PaidModelDisallowedError
+    from app.core.config import validate_free_embedding_config
+
+    with pytest.raises(PaidModelDisallowedError):
+        CloudflareEmbeddingService(
+            account_id="acct",
+            api_token="tok",
+            model_name="text-embedding-3-small",
+            allow_paid_models=False,
+        )
+
+    with pytest.raises(PaidModelDisallowedError):
+        CloudflareEmbeddingService(
+            account_id="acct",
+            api_token="tok",
+            allow_paid_models=True,
+        )
+
+    with pytest.raises(AIConfigurationError):
+        CloudflareEmbeddingService(account_id="", api_token="")
+
+    with pytest.raises(ValueError):
+        validate_free_embedding_config(
+            provider="openai",
+            model="text-embedding-3-small",
+            allow_paid_models=False,
+        )
+
+
+def test_chunk_service_requires_embedding_model_when_embeddings_given(db_session):
+    from app.modules.chunks.chunkers.recursive import ChunkData
+    from app.modules.chunks.service import ChunkService
+
+    with pytest.raises(ValueError, match="embedding_model"):
+        ChunkService.persist_chunks_for_document(
+            db_session,
+            document_id=1,
+            chunk_data_list=[
+                ChunkData(
+                    chunk_index=0,
+                    content="Sample text",
+                    character_count=11,
+                    start_char_idx=0,
+                    end_char_idx=11,
+                    metadata={},
+                    page_number=1,
+                ),
+            ],
+            embeddings=[[1.0] + [0.0] * 1023],
+            embedding_model=None,
+        )
+
 

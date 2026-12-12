@@ -243,7 +243,7 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900">AI Intelligence Pipeline in Progress</h3>
             <p className="text-xs text-slate-600 max-w-lg mx-auto">
-              We are extracting text, creating semantic chunk vectors with BGE-M3, generating an executive summary, and structuring short study notes. This page automatically updates upon completion.
+              We are extracting text, creating semantic chunk vectors with Qwen3, generating an executive summary, and structuring short study notes. This page automatically updates upon completion.
             </p>
           </div>
         </Card>

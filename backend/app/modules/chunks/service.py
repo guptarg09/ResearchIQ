@@ -44,6 +44,7 @@ class ChunkService:
         document_id: int,
         chunk_data_list: list[ChunkData],
         embeddings: list[list[float]] | None = None,
+        embedding_model: str | None = None,
     ) -> list[DocumentChunk]:
         """
         Stages prepared chunks and their corresponding embeddings for persistence within
@@ -54,6 +55,10 @@ class ChunkService:
         if embeddings is not None and len(embeddings) != len(chunk_data_list):
             raise ValueError(
                 f"Embedding count ({len(embeddings)}) does not match chunk count ({len(chunk_data_list)})"
+            )
+        if embeddings is not None and not (embedding_model and embedding_model.strip()):
+            raise ValueError(
+                "embedding_model must be specified whenever persisting chunk embeddings."
             )
 
         if not chunk_data_list:
@@ -74,6 +79,7 @@ class ChunkService:
                 page_number=chunk_data.page_number,
                 chunk_metadata=chunk_data.metadata,
                 embedding=embeddings[idx] if embeddings is not None else None,
+                embedding_model=embedding_model if embeddings is not None else None,
             )
             for idx, chunk_data in enumerate(chunk_data_list)
         ]
@@ -108,6 +114,7 @@ class ChunkService:
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
         embeddings: list[list[float]] | None = None,
+        embedding_model: str | None = None,
     ) -> list[DocumentChunk]:
         """
         Public chunking API. If chunk_data_list is provided, stages those chunks directly.
@@ -128,6 +135,7 @@ class ChunkService:
             document_id=document_id,
             chunk_data_list=chunk_data_list,
             embeddings=embeddings,
+            embedding_model=embedding_model,
         )
 
     @classmethod

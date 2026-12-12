@@ -140,7 +140,8 @@ The verified relational model consists of three core tables (`users`, `projects`
 | `character_count` | `Integer` | Not Null | Character count of chunk text. |
 | `metadata` | `JSON` | Nullable | Positional offsets (`start_char_idx`, `end_char_idx`, `page_number`). |
 | `page_number` | `Integer` | Nullable | 1-based page number resolved from PDF/text extraction spans. |
-| `embedding` | `SafeVector(1024)` | Nullable, HNSW Indexed (`ix_document_chunks_embedding_hnsw`) | 1024-dimensional normalized dense vector (BGE-M3). Native `vector(1024)` on PostgreSQL; JSON list on SQLite. |
+| `embedding` | `SafeVector(1024)` | Nullable, HNSW Indexed (`ix_document_chunks_embedding_hnsw`) | 1024-dimensional normalized dense vector (`@cf/qwen/qwen3-embedding-0.6b` or legacy `BAAI/bge-m3`). Native `vector(1024)` on PostgreSQL; JSON list on SQLite. |
+| `embedding_model` | `String(255)` | Nullable, Indexed (`ix_document_chunks_embedding_model`) | Identifier of the model that generated `embedding` (`@cf/qwen/qwen3-embedding-0.6b` or legacy `BAAI/bge-m3`), isolating vector spaces during search. |
 | `created_at` | `DateTime` | Not Null, Default: UTC | Timestamp of chunk generation. |
 
 - **Table Constraints:**
@@ -182,6 +183,8 @@ All migrations are tracked in [backend/migrations/versions/](file:///d:/Research
 c2d7816d2353 (add page_number to document_chunks and HNSW index ix_document_chunks_embedding_hnsw)
      ↓
 7fa8e486a10e (add conversations and conversation_messages tables)
+     ↓
+36792ab30053 (add embedding_model to document_chunks; backfill legacy rows as 'BAAI/bge-m3')
 ```
 
 ### 2.5 `Conversation` & `ConversationMessage` Models

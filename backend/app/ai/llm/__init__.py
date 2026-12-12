@@ -8,7 +8,7 @@ from app.ai.llm.base import (
 )
 from app.ai.llm.factory import get_llm_client, set_llm_client
 from app.ai.llm.local import LocalExtractiveLLMClient
-from app.ai.llm.openai import OpenAICompatibleLLMClient
+from app.ai.llm.openrouter import OpenRouterLLMClient
 from app.ai.prompts.research import format_rag_context
 
 __all__ = [
@@ -17,7 +17,7 @@ __all__ = [
     "GroundedRagDraft",
     "LLMClient",
     "LocalExtractiveLLMClient",
-    "OpenAICompatibleLLMClient",
+    "OpenRouterLLMClient",
     "RagSourceChunk",
     "TermDefinition",
     "format_rag_context",

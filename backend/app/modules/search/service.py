@@ -3,6 +3,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.ai.embeddings import EmbeddingService, get_embedding_service
+from app.ai.exceptions import AIProviderError
+from app.core.config import settings
 from app.modules.projects.repository import ProjectRepository
 from app.modules.search.repository import SearchRepository
 from app.modules.search.schemas import SearchResponse, SearchResultItem
@@ -51,8 +53,24 @@ class SearchService:
         else:
             active_embedding_service = embedding_service
 
+        active_model_name = (
+            getattr(active_embedding_service, "model_name", None)
+            or settings.EMBEDDING_MODEL
+        )
+
         try:
             query_vector = active_embedding_service.embed_query(query)
+        except AIProviderError as emb_exc:
+            logger.warning(
+                "AI provider error embedding search query for project %d (%s): %s",
+                project_id,
+                type(emb_exc).__name__,
+                emb_exc.safe_message,
+            )
+            raise HTTPException(
+                status_code=emb_exc.http_status,
+                detail=emb_exc.safe_message,
+            ) from emb_exc
         except Exception as emb_exc:
             logger.exception(
                 "Failed to generate embedding for search query in project %d: %s",
@@ -64,12 +82,13 @@ class SearchService:
                 detail="Query embedding generation failed",
             ) from emb_exc
 
-        # 3. Retrieve ordered chunks from repository
+        # 3. Retrieve ordered chunks from repository strictly matching active embedding model
         raw_items = SearchRepository.search_chunks(
             db,
             project_id=project_id,
             query_vector=query_vector,
             limit=limit,
+            embedding_model=active_model_name,
         )
 
         results = [SearchResultItem(**item) for item in raw_items]

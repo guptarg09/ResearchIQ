@@ -68,7 +68,9 @@ The architecture strictly decouples the client presentation layer, authenticatio
 | **Documents Module** | `app/modules/documents/` (router, schemas, models, repository, service, processors) | Complete feature package handling file upload, file validation, storage on disk, text extraction (PDF via `pypdf`, TXT/MD), metadata computation, download streaming, and deletion. |
 | **Chunks Module** | `app/modules/chunks/` (models, schemas, repository, service, chunkers) | Dedicated feature module segmenting normalized text into ordered, overlapping chunks via `RecursiveTextSplitter` and persisting them to `document_chunks`. |
 | **Search Module** | `app/modules/search/` (router, schemas, repository, service) | Executes project-scoped semantic vector searches using native pgvector cosine distance (`<=>`), strict project ownership enforcement, and citation response formatting. |
-| **AI Embedding Layer**| `app/ai/embeddings/` (`base.py`, `bge_m3.py`, `factory.py`) | Offline BGE-M3 model inference producing 1024-dimensional normalized vectors on CPU, guarded by bounded concurrency semaphore. |
+| **AI Embedding Layer**| `app/ai/embeddings/` (`base.py`, `cloudflare.py`, `factory.py`) | Sole production embedding provider: Cloudflare Workers AI `@cf/qwen/qwen3-embedding-0.6b` (`CloudflareEmbeddingService`) generating 1024-dim L2-normalized vectors; guarded by `ALLOW_PAID_MODELS=false`. |
+| **AI LLM Layer** | `app/ai/llm/` (`base.py`, `openrouter.py`, `local.py`, `factory.py`) | Free-tier OpenRouter `google/gemma-4-26b-a4b-it:free` adapter (`OpenRouterLLMClient`, `allow_fallbacks: false`) for summarization, study notes, and RAG; `LocalExtractiveLLMClient` available only when `LLM_PROVIDER=mock`. |
+| **AI Exceptions** | `app/ai/exceptions.py` | Typed error taxonomy distinguishing auth (`401`/`403`), quota exhaustion (`429`), rate limits, timeouts (`504`), provider unavailability (`503`), and invalid/malformed responses (`502`). |
 | **Custom DB Types** | `app/db/types.py` | `SafeVector(TypeDecorator)` supporting native `pgvector.sqlalchemy.Vector(1024)` on PostgreSQL and JSON arrays on SQLite with strict 1024-dim validation and boolean rejection. |
 | **RAG, Conversations & Citations** | `app/modules/{rag,conversations,citations}/` | XML-bounded retrieval (`retriever.py`, `context_builder.py`, `prompt_builder.py`), citation guardrail (`citations/`), and persistent project conversations (`conversations/`). |
 | **Processors Sub-package**| `app/modules/documents/processors/` | Specialized content processing sub-package: dispatcher (`extraction.py`), normalizer (`normalizer.py`), and format parsers (`pdf.py`, `text.py`, `metadata.py`). |
@@ -144,7 +146,7 @@ FastAPI `BackgroundTasks` executes in-process on the Uvicorn AnyIO thread pool. 
 - Automatic crash recovery is not implemented; crash recovery requires manual retry (`POST /api/v1/documents/{document_id}/retry`) or future startup reconciliation.
 - For multi-node distributed scaling and automatic worker heartbeats/reconciliation, ADR-008 specifies migrating from `BackgroundTasks` to RQ + Valkey.
 
-### Flow 3: Semantic Literature Search with BGE-M3 and pgvector (Milestone 6)
+### Flow 3: Semantic Literature Search with Free-Tier Embeddings and pgvector (Milestone 6+)
 When a user searches project literature via `POST /api/v1/projects/{project_id}/search`:
 
 ```text
@@ -166,7 +168,7 @@ Client                 Search Router          Search Service        Embedding Se
 
 1. **Authentication & Input Validation:** Client Bearer token is verified; `SearchRequest` schema validates query is non-empty, non-whitespace, and `limit` is between 1 and 50 (rejecting invalid input with HTTP 422).
 2. **Canonical Tenant Ownership:** `ProjectRepository.get_by_id(db, project_id=project_id, owner_id=user.id)` verifies ownership. If nonexistent or belonging to another user, returns `HTTP 404 Not Found` immediately (preventing resource existence leakage).
-3. **Query Embedding Inference:** `BgeM3EmbeddingService.embed_query(query)` generates an L2-normalized 1024-dimensional float vector on CPU using cached weights with bounded concurrency.
+3. **Query Embedding Inference:** `CloudflareEmbeddingService.embed_query(query)` generates an L2-normalized 1024-dimensional float vector via `@cf/qwen/qwen3-embedding-0.6b` using identical preprocessing as document indexing, and filters search results strictly to matching `c.embedding_model`.
 4. **Vector Retrieval in PostgreSQL:**
    - Filters chunks strictly by `documents.project_id = :project_id`, `documents.status = 'completed'`, and `c.embedding IS NOT NULL`.
    - Native pgvector operator computes cosine distance: `ORDER BY (c.embedding <=> :query_vector) ASC, c.id ASC LIMIT :limit`.
@@ -212,10 +214,10 @@ The planned target architecture extends the system into a complete AI research e
                                       │ Text Chunks
                                       ▼
                           ┌────────────────────────┐
-                          │   Embedding Service    │ (OpenAI text-embedding-3-small)
-                          │ (app/modules/embeds)   │
+                          │   Embedding Service    │ (Cloudflare @cf/qwen/qwen3-embedding-0.6b)
+                          │  (app/ai/embeddings)   │
                           └───────────┬────────────┘
-                                      │ 1536-dim Vectors
+                                      │ 1024-dim Vectors
                                       ▼
                           ┌────────────────────────┐
                           │  PostgreSQL + pgvector │ (HNSW Indexing)
@@ -229,14 +231,14 @@ The planned target architecture extends the system into a complete AI research e
                                       │ Grounded Prompt
                                       ▼
                           ┌────────────────────────┐
-                          │     LLM Generation     │ (Synthesized Answer + Page Refs)
-                          │      (OpenAI API)      │
+                          │     LLM Generation     │ (OpenRouter google/gemma-4-26b-a4b-it:free)
+                          │     (app/ai/llm/)      │
                           └────────────────────────┘
 ```
 
 - **Chunking Pipeline (`modules/chunks`):** Breaking extracted text into chunks with character offsets and page references.
 - **pgvector Extension:** PostgreSQL extension enabling high-performance vector similarity search directly in SQL.
-- **Embedding Factory (`ai/embeddings`):** Provider-agnostic embedding client interface supporting OpenAI and alternative open-source providers.
+- **Embedding Factory (`ai/embeddings`):** Consolidated Cloudflare Workers AI (`@cf/qwen/qwen3-embedding-0.6b`) embedding interface enforcing free-only policy and 1024-dim vector parity.
 - **RAG & Citation Engine (`modules/rag`):** Context assembler and prompt builder ensuring answers cite source documents and page numbers.
 - **Background Worker Layer (`workers/`):** Asynchronous worker queue (FastAPI BackgroundTasks or Celery/Redis) to process large PDF files out-of-band without blocking HTTP request workers.
 - **Optional Knowledge Graph (`modules/knowledge_graph`):** Entity and relationship mapping across literature, evaluated for Neo4j or relational graph modeling.

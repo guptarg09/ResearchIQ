@@ -314,8 +314,8 @@ Authorization: Bearer <supabase_access_token>
   - `limit` (integer, optional, default: `10`, range: `1`–`50`): Maximum number of search results to return.
 - **Behavior & Retrieval Pipeline:**
   - Enforces strict tenant ownership isolation: If the project does not exist or belongs to another user, returns `404 Not Found` (preventing existence leakage).
-  - Encodes the search query into a 1024-dimensional normalized vector using local BGE-M3 model on CPU.
-  - Queries `document_chunks` joined with `documents`, filtering strictly to `documents.project_id = :project_id`, `documents.status = 'completed'`, and `document_chunks.embedding IS NOT NULL`.
+  - Encodes the search query into a 1024-dimensional normalized vector via Cloudflare Workers AI (`@cf/qwen/qwen3-embedding-0.6b`).
+  - Queries `document_chunks` joined with `documents`, filtering strictly to `documents.project_id = :project_id`, `documents.status = 'completed'`, `document_chunks.embedding IS NOT NULL`, and `document_chunks.embedding_model = :embedding_model`.
   - Orders results using native PostgreSQL pgvector cosine distance: `ORDER BY (c.embedding <=> :query_vector) ASC, c.id ASC LIMIT :limit`.
   - Calculates citation similarity score: $\max(0.0, \min(1.0, 1.0 - \text{distance}))$.
   - Excludes raw embedding vectors from response payloads.
@@ -348,7 +348,9 @@ Authorization: Bearer <supabase_access_token>
   - `401 Unauthorized` (missing or invalid Bearer token).
   - `404 Not Found` (project does not exist or belongs to another user).
   - `422 Unprocessable Entity` (empty query, whitespace-only query, limit < 1 or > 50).
-  - `500 Internal Server Error` (embedding inference failure or unhandled exception).
+  - `429 Too Many Requests` (Cloudflare Workers AI free-tier rate limit or daily neuron quota exhausted).
+  - `502 Bad Gateway` / `503 Service Unavailable` / `504 Gateway Timeout` (upstream AI auth failure, missing config, unavailability, or timeout).
+  - `500 Internal Server Error` (unhandled exception).
 
 ---
 
@@ -367,6 +369,7 @@ All RAG and conversation endpoints require valid Bearer JWT authentication and e
   }
   ```
 - **Response (`200 OK`):** Returns `conversation_id`, `project_id`, `query`, `answer`, `grounded` (`boolean`), `citations` (`[{document_id, document_filename, chunk_id, chunk_index, page_number, similarity_score, excerpt}]`), `retrieved_chunks_count`, `user_message`, and `assistant_message`.
+- **Provider Error Codes:** `429` (free-tier rate limit or quota exhaustion), `502` / `503` / `504` (auth/config failure, invalid LLM JSON, upstream unavailability, or timeout — never falls back to paid or local models).
 
 ### 7.2 Conversation Management
 - `GET /api/v1/projects/{project_id}/conversations` — List conversations ordered by `updated_at DESC` with `message_count`.

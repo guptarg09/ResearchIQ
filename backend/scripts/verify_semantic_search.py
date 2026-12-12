@@ -3,7 +3,7 @@
 ResearchIQ — Live Semantic Retrieval Verification Script (Milestone 6)
 
 Verifies end-to-end semantic search on active PostgreSQL 18.6 with pgvector:
-  1. Offline BGE-M3 embedding generation for query and document chunks.
+  1. Cloudflare Workers AI (@cf/qwen/qwen3-embedding-0.6b) embedding generation for query and document chunks.
   2. Native pgvector cosine-distance retrieval (<=>) with deterministic secondary sort (chunk.id ASC).
   3. Strict tenant ownership and document status filtering (status == 'completed', embedding IS NOT NULL).
   4. Citation-ready response formatting with similarity score calculation (1 - distance).
@@ -23,6 +23,7 @@ if str(_backend_root) not in sys.path:
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.ai.embeddings import get_embedding_service
+from app.core.config import settings
 from app.db.session import SessionLocal
 from app.modules.chunks.models import DocumentChunk
 from app.modules.documents.models import Document
@@ -50,9 +51,10 @@ def run_verification():
         initial_counts = get_table_counts(count_session)
     print(f"\n[Baseline State] DB Row Counts before verification: {initial_counts}")
 
-    print("\n[Step 1/4] Initializing BGE-M3 embedding service offline...")
+    print("\n[Step 1/4] Initializing Cloudflare Qwen3-Embedding-0.6B service...")
     t0 = time.perf_counter()
     embedding_service = get_embedding_service()
+    active_model_name = getattr(embedding_service, "model_name", None) or settings.EMBEDDING_MODEL
 
     corpus = [
         "Supervised machine learning algorithms learn patterns from labeled training datasets to predict labels.",
@@ -98,6 +100,7 @@ def run_verification():
                     content=text_content,
                     character_count=len(text_content),
                     embedding=emb,
+                    embedding_model=active_model_name,
                 )
                 session.add(chunk)
 
@@ -120,6 +123,7 @@ def run_verification():
                 content="This is processing content that should never appear in search results.",
                 character_count=68,
                 embedding=corpus_embeddings[0],
+                embedding_model=active_model_name,
             )
             session.add(chunk_proc)
 

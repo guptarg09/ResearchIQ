@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.ai.embeddings import EmbeddingService
+from app.ai.exceptions import AIProviderError
 from app.ai.llm import LLMClient, get_llm_client
 from app.modules.citations.service import verify_citations
 from app.modules.conversations.repository import ConversationRepository
@@ -80,6 +81,20 @@ class RagService:
                 sources=sources,
                 history=history,
             )
+        except AIProviderError as exc:
+            if created_conversation:
+                db.rollback()
+            logger.warning(
+                "RAG LLM provider error for project %d conversation %s (%s): %s",
+                project_id,
+                conversation.id,
+                type(exc).__name__,
+                exc.safe_message,
+            )
+            raise HTTPException(
+                status_code=exc.http_status,
+                detail=exc.safe_message,
+            ) from exc
         except Exception as exc:
             if created_conversation:
                 db.rollback()

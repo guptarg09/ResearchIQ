@@ -113,7 +113,7 @@ export const HomeShellView: React.FC = () => {
             </div>
             <h2 className="text-sm font-semibold text-[#0F172A]">Semantic Search</h2>
             <p className="text-xs text-[#64748B] leading-relaxed">
-              Run natural-language queries across BGE-M3 vector embeddings in pgvector.
+              Run natural-language queries across Qwen3 vector embeddings in pgvector.
             </p>
           </div>
           <div className="flex items-center gap-1 text-xs font-semibold text-[#4F46E5]">

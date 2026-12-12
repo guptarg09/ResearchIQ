@@ -1,9 +1,9 @@
 # ResearchIQ — Current Implementation State
 
 > **Status:** Verified Active State  
-> **Last Audit Date:** December 8, 2026  
-> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (146 passed in 51.17s across `tests/unit/` and `tests/integration/`)  
-> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 48 files), `npm run build` (successful Vite production bundle in 1.08s), `node scripts/verify_app_shell.mjs` (39/39 passed)  
+> **Last Audit Date:** December 12, 2026  
+> **Verification Command:** `.\.venv\Scripts\pytest.exe backend\tests -v` (154 passed in 5.00s across `tests/unit/` and `tests/integration/`)  
+> **Frontend Verification:** `npm run lint` (0 warnings, 0 errors across 48 files), `npm run build` (successful Vite production bundle in 1.09s), `node scripts/verify_app_shell.mjs` (39/39 passed)  
 > **Related Documents:** [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | [ROADMAP.md](ROADMAP.md) | [TESTING.md](TESTING.md) | [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 
 ---
@@ -19,7 +19,9 @@ The following features have been verified by executing the automated test suite 
 - **AI Intelligence Architecture (`backend/app/ai/`):**
   - `DocumentSummary`: Executive synthesis schema containing `title`, `executive_summary`, `main_topic`, `key_findings`, `key_arguments`, and `conclusions`.
   - `DocumentNotes`: Structured short study notes schema containing `title`, `topic_headings`, `key_points`, `definitions` (`TermDefinition` array), `important_concepts`, and `takeaways`. Strictly differentiated from executive summary.
-  - `LLMClient` protocol with `OpenAICompatibleLLMClient` (httpx-based with structured JSON extraction) and `LocalExtractiveLLMClient` (high-fidelity offline extractive NLP engine with zero external network or paid API dependencies).
+- **LLM & Embeddings Consolidation (`backend/app/ai/`):**
+  - `LLMClient` protocol with `OpenRouterLLMClient` (sole production LLM using `google/gemma-4-26b-a4b-it:free`, `allow_fallbacks: false`, strict `:free` validation) and `LocalExtractiveLLMClient` (strictly restricted to explicit `LLM_PROVIDER=mock` offline test configuration).
+  - `EmbeddingService` protocol with `CloudflareEmbeddingService` (sole production embedding provider using `@cf/qwen/qwen3-embedding-0.6b`, 1024-dim normalized vectors). Legacy local `BgeM3EmbeddingService` has been removed.
   - Injectable singleton accessor with `get_llm_client()` and `set_llm_client()` for 100% deterministic test doubles.
   - Domain services: `SummarizationService` ([app/ai/summarizer.py](file:///D:/ResearchIQ/backend/app/ai/summarizer.py)) and `NotesService` ([app/ai/notes.py](file:///D:/ResearchIQ/backend/app/ai/notes.py)).
 - **Dedicated & Integrated API Endpoints:**
@@ -132,9 +134,10 @@ The following features have been verified by executing the automated test suite 
 - **Clean Failure Isolation:** Failed processing transactions are rolled back completely before failure status is recorded and committed in a separate clean transaction.
 - **Cascading Deletion:** Deleting a project or document cascades through PostgreSQL foreign keys and automatically purges all child chunks.
 
-### 1.6 Local Vector Embeddings & pgvector Integration (Milestone 5.3)
-- **Offline BGE-M3 Embedding Service:** `BgeM3EmbeddingService` in [app/ai/embeddings/](file:///D:/ResearchIQ/backend/app/ai/embeddings/__init__.py) generates 1024-dimensional dense vectors using local cached weights (`BAAI/bge-m3`) with remote downloads strictly disabled (`local_files_only=True`) on CPU. Embeddings are L2-normalized unit vectors ($\|v\|_2 = 1.0$) for cosine similarity (`<=>`).
-- **Bounded Concurrency Semaphore:** Model inference is guarded by a process-level `threading.Semaphore(settings.EMBEDDING_MAX_CONCURRENCY)` to prevent CPU thread starvation across simultaneous document uploads without requiring external queue infrastructure.
+### 1.6 Cloud Free-Tier Embeddings, OpenRouter LLM & pgvector Integration
+- **Cloudflare Workers AI Embeddings (`CloudflareEmbeddingService`):** Sole active embedding provider (`EMBEDDING_PROVIDER=cloudflare`, `EMBEDDING_MODEL=@cf/qwen/qwen3-embedding-0.6b`) generating 1024-dimensional L2-normalized dense vectors with identical preprocessing across chunk indexing and query retrieval. Legacy local `BgeM3EmbeddingService` and ML dependencies (`torch`, `transformers`, `sentence-transformers`, `numpy`) have been removed.
+- **OpenRouter Free-Tier LLM (`OpenRouterLLMClient`):** Active default (`LLM_PROVIDER=openrouter`, `LLM_MODEL=google/gemma-4-26b-a4b-it:free`, `ALLOW_PAID_MODELS=false`) with `allow_fallbacks=false`, typed HTTP error classification, bounded transient retries, and zero silent fallback to local or paid models. `LocalExtractiveLLMClient` is strictly restricted to explicit `LLM_PROVIDER=mock` test configurations.
+- **Embedding Model Isolation & Migrated Live Corpus:** `DocumentChunk.embedding_model` + Search query filtering (`c.embedding_model = :embedding_model`) prevent mixing legacy `BAAI/bge-m3` vectors with `@cf/qwen/qwen3-embedding-0.6b` vectors. Alembic migration `36792ab30053_add_embedding_model_to_document_chunks.py` is **applied (`36792ab30053 (head)`)**, and all `77` existing chunks (`id` 17–93 across `4` documents) have been re-embedded cleanly to `@cf/qwen/qwen3-embedding-0.6b` (`1024` dims) via `backend/scripts/backfill_embeddings.py --reembed`.
 - **Dual-Dialect `SafeVector` Type:** [app/db/types.py](file:///D:/ResearchIQ/backend/app/db/types.py) implements `SafeVector(TypeDecorator)`:
   - Under PostgreSQL: Maps to native `pgvector.sqlalchemy.Vector(1024)`.
   - Under SQLite: Serializes `list[float]` transparently to/from JSON for complete in-memory unit test isolation.
@@ -162,7 +165,7 @@ The following features have been verified by executing the automated test suite 
   - Calculates citation similarity score: $\max(0.0, \min(1.0, 1.0 - \text{distance}))$.
   - Each result item returns citation metadata: `document_id`, `document_filename`, `chunk_id`, `chunk_index`, `content`, `character_count`, `metadata`, and `similarity_score`.
   - Raw embedding vectors are excluded from API response payloads.
-- **Live PostgreSQL Verification:** [backend/scripts/verify_semantic_search.py](file:///D:/ResearchIQ/backend/scripts/verify_semantic_search.py) verified live against PostgreSQL 18.6 with pgvector on real BGE-M3 query and chunk vectors, confirming ranking accuracy, ownership enforcement, uncompleted document filtering, and rollback leaving zero database mutations.
+- **Semantic Verification Script:** [backend/scripts/verify_semantic_search.py](file:///D:/ResearchIQ/backend/scripts/verify_semantic_search.py) exercises `CloudflareEmbeddingService` (`@cf/qwen/qwen3-embedding-0.6b`) against PostgreSQL pgvector with `embedding_model` parity and guaranteed transaction rollback. (Legacy `verify_bge_m3_pgvector.py` has been removed.)
 
 ### 1.8 Frontend Foundation & Design System (Frontend Milestone 1)
 - **Modern React 19 SPA Architecture:** Initialized SPA at `frontend/` powered by Vite 8 and TypeScript with strict type checking (`strict: true`, `noImplicitAny: true`, `strictNullChecks: true`).
@@ -196,7 +199,7 @@ The following features have been verified by executing the automated test suite 
 | Feature Area | Current Status | What Is Missing |
 | :--- | :--- | :--- |
 | **Document Chunking** | **Implemented (100%)** | Implemented in Milestone 4 and extended with 1-based `page_number` span tracking in revision `c2d7816d2353`. |
-| **Vector Embeddings** | **Implemented (100%)** | Fully implemented in Milestone 5.3 (`BgeM3EmbeddingService`, `SafeVector(1024)`, bounded concurrency, offline CPU inference via dynamic `Path.home()` default). |
+| **Vector Embeddings** | **Implemented (100%)** | Consolidated on Cloudflare Workers AI (`CloudflareEmbeddingService`, `@cf/qwen/qwen3-embedding-0.6b`), `SafeVector(1024)`, and `DocumentChunk.embedding_model` isolation. |
 | **PostgreSQL `pgvector`**| **Implemented (100%)** | Provisioned with `CREATE EXTENSION IF NOT EXISTS vector`, `VECTOR(1024)` column, and HNSW index `ix_document_chunks_embedding_hnsw` (`vector_cosine_ops`). |
 | **Semantic Vector Search**| **Implemented (100%)** | Implemented in Milestone 6 (`POST /api/v1/projects/{project_id}/search`, native pgvector `<=>`, `page_number` + citation metadata formatting). Hybrid lexical-semantic search planned for future. |
 | **RAG & Citations** | **Implemented (Increment 2)** | Persistent `conversations` + `conversation_messages` (`7fa8e486a10e`), XML-bounded context assembly (`format_rag_context`), citation guardrail (`RagService`), `/rag/query` + `/conversations` endpoints, and live `AIResearchPage.tsx` chat UI. |

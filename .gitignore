@@ -32,9 +32,9 @@ __pycache__/
 # │   │
 # │   ├── modules/
 # │   │   │
-# │   │   ├── auth/
+# │   │   ├── auth/   
 # │   │   │   ├── __init__.py
-# │   │   │   ├── router.py
+# │   │   │   ├── router.py  
 # │   │   │   ├── schemas.py
 # │   │   │   ├── models.py
 # │   │   │   ├── service.py
@@ -210,3 +210,243 @@ __pycache__/
 # ├── alembic.ini
 # ├── .env
 # └── .env.example
+
+
+
+
+
+
+
+
+backend/
+│
+├── app/ -> Contains the entire backend application source code.
+│   ├── __init__.py
+│   ├── main.py -> Application entry point.
+│   │
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── security.py
+│   │   ├── logging_config.py
+│   │   ├── exceptions.py
+│   │   ├── constants.py
+│   │   └── lifespan.py
+│   │
+│   ├── db/ -> Reads and writes database records.
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── session.py
+│   │   └── registry.py
+│   │
+│   ├── api/   -> Receives HTTP requests and returns responses.
+│   │   ├── __init__.py
+│   │   ├── router.py
+│   │   ├── dependencies.py
+│   │   ├── middleware.py
+│   │   └── v1/
+│   │       ├── __init__.py
+│   │       └── health.py
+│   │
+│   ├── modules/ -> Contains ResearchIQ's business logic.
+│   │   │
+│   │   ├── auth/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   ├── repository.py
+│   │   │   └── tokens.py
+│   │   │
+│   │   ├── users/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── projects/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── documents/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   ├── repository.py
+│   │   │   └── processors/
+│   │   │       ├── __init__.py
+│   │   │       ├── dispatcher.py
+│   │   │       ├── pdf.py
+│   │   │       ├── text.py
+│   │   │       ├── metadata.py
+│   │   │       └── validation.py
+│   │   │
+│   │   ├── chunks/
+│   │   │   ├── __init__.py
+│   │   │   ├── models.py
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   ├── repository.py
+│   │   │   └── strategies/
+│   │   │       ├── __init__.py
+│   │   │       ├── base.py
+│   │   │       ├── recursive.py
+│   │   │       └── semantic.py
+│   │   │
+│   │   ├── search/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── rag/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── service.py
+│   │   │   ├── retriever.py
+│   │   │   ├── reranker.py
+│   │   │   ├── context_builder.py
+│   │   │   └── prompt_builder.py
+│   │   │
+│   │   ├── conversations/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── citations/
+│   │   │   ├── __init__.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── notes/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   ├── models.py
+│   │   │   ├── service.py
+│   │   │   └── repository.py
+│   │   │
+│   │   ├── paper_analysis/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   └── service.py
+│   │   │
+│   │   ├── paper_comparison/
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py
+│   │   │   ├── schemas.py
+│   │   │   └── service.py
+│   │   │
+│   │   └── knowledge_graph/
+│   │       ├── __init__.py
+│   │       ├── router.py
+│   │       ├── schemas.py
+│   │       ├── entity_extractor.py
+│   │       ├── relationship_extractor.py
+│   │       ├── models.py
+│   │       ├── repository.py
+│   │       └── service.py
+│   │
+│   ├── ai/ -> provides AI capabilities.
+│   │   ├── __init__.py
+│   │   │
+│   │   ├── llm/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── openai.py
+│   │   │   ├── ollama.py
+│   │   │   └── factory.py
+│   │   │
+│   │   ├── embeddings/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── openai.py
+│   │   │   ├── local.py
+│   │   │   └── factory.py
+│   │   │
+│   │   └── prompts/
+│   │       ├── research.py
+│   │       ├── summarization.py
+│   │       ├── comparison.py
+│   │       └── extraction.py
+│   │
+│   ├── infrastructure/ -> PostgreSQL, pgvector, Redis, file storage and external services.
+│   │   ├── __init__.py
+│   │   │
+│   │   ├── storage/
+│   │   │   ├── __init__.py
+│   │   │   ├── base.py
+│   │   │   ├── local.py
+│   │   │   └── s3.py
+│   │   │
+│   │   ├── cache/
+│   │   │   ├── __init__.py
+│   │   │   └── redis.py
+│   │   │
+│   │   ├── queue/
+│   │   │   ├── __init__.py
+│   │   │   └── celery.py
+│   │   │
+│   │   └── vector_store/
+│   │       ├── __init__.py
+│   │       ├── base.py
+│   │       └── pgvector.py
+│   │
+│   ├── workers/
+│   │   ├── __init__.py
+│   │   ├── celery_app.py
+│   │   ├── document_tasks.py
+│   │   ├── embedding_tasks.py
+│   │   └── analysis_tasks.py
+│   │
+│   └── observability/
+│       ├── __init__.py
+│       ├── metrics.py
+│       ├── tracing.py
+│       └── health.py
+│
+├── migrations/
+│   ├── versions/
+│   ├── env.py
+│   └── script.py.mako
+│
+├── tests/
+│   ├── conftest.py
+│   ├── unit/
+│   ├── integration/
+│   ├── api/
+│   ├── architecture/
+│   └── e2e/
+│
+├── scripts/
+│   ├── seed.py
+│   └── check_environment.py
+│
+├── deployment/
+│   ├── Dockerfile
+│   └── docker-compose.yml
+│
+├── requirements.txt
+├── requirements-dev.txt
+├── pyproject.toml
+├── alembic.ini
+├── .env
+├── .env.example
+├── .dockerignore
+└── README.md

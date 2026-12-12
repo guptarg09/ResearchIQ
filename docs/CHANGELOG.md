@@ -13,6 +13,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hybrid lexical + vector search (`tsvector` + RRF) and personal Research Notes CRUD (Increment 3).
 - Multi-paper comparison and Knowledge Graph exploration (Increment 4).
 
+## [0.18.2] - 2026-12-12 — OpenRouter JSON Array Parsing & Rate-Limit Reliability
+
+### Fixed
+- **OpenRouter Single-Object Array Unwrapping (`backend/app/ai/llm/openrouter.py`):** Safely supports unwrapping a 1-element JSON list (`[{...}]`) returned by `google/gemma-4-26b-a4b-it:free` via Google AI Studio only when `len(parsed) == 1 and isinstance(parsed[0], dict)` and immediately schema-validated against Pydantic (`DocumentSummary`, `DocumentNotes`, `GroundedRagDraft`); multi-element arrays, empty arrays, primitives, and malformed JSON continue raising `AIInvalidResponseError`.
+- **Bounded Rate-Limit & `Retry-After` Handling:** Added HTTP `Retry-After` parsing (seconds and HTTP-date), strict bounded retry delay (`LLM_MAX_RETRY_DELAY_SECONDS=5.0` failing fast without blocking if exceeded), retry count cap (`max_retries <= 5`), and explicit distinction between upstream shared-pool 429 limits (`AIRateLimitError`) and account-level quota exhaustion (`AIQuotaExhaustedError`).
+
+### Verified
+- Live OpenRouter HTTP `200 OK` check succeeded with `google/gemma-4-26b-a4b-it:free` (`Google AI Studio`, `cost: 0`, `allow_fallbacks: false`), returning a schema-validated `DocumentSummary` (`154` backend tests passing in `5.00s`).
+
+## [0.18.1] - 2026-12-12 — AI Provider Consolidation & Legacy Cleanup
+
+### Removed
+- **Legacy BGE-M3 Implementation & Heavy ML Dependencies:** Removed `backend/app/ai/embeddings/bge_m3.py`, legacy `verify_bge_m3_pgvector.py`, `"local"` embedding factory branch, `BGE_M3_MODEL_PATH`/`EMBEDDING_DEVICE`/`EMBEDDING_MAX_CONCURRENCY`, legacy `LLM_MODEL_NAME`/`LLM_API_KEY` config aliases, and unused ML dependencies (`numpy`, `torch`, `transformers`, `sentence-transformers`, `tokenizers`, `safetensors`) from `backend/requirements.txt`.
+
+### Changed
+- **Strict Provider Consolidation:** Restricted `ALLOWED_FREE_EMBEDDING_PROVIDERS` to `{"cloudflare"}` (`@cf/qwen/qwen3-embedding-0.6b`, 1024 dims) and consolidated generative LLM production routing on `OpenRouterLLMClient` (`google/gemma-4-26b-a4b-it:free`, `allow_fallbacks: false`), retaining `LocalExtractiveLLMClient` solely for explicit `LLM_PROVIDER=mock` offline testing.
+- **Scripts, UI Labels & Tests:** Updated `verify_semantic_search.py` to populate `embedding_model` and updated stale BGE-M3 references across `search/router.py`, `backfill_embeddings.py`, frontend UI pages (`HomeShellView.tsx`, `DocumentDetailPage.tsx`, `SearchPage.tsx`, `SettingsPage.tsx`), `test_embeddings.py`, `test_summarization.py`, and `docs/`.
+
+## [0.18.0] - 2026-12-12 — Free-Tier Cloud AI Provider Integration (Cloudflare + OpenRouter)
+
+### Added
+- **Typed AI Provider Exceptions (`backend/app/ai/exceptions.py`):** Added `AIProviderError`, `PaidModelDisallowedError`, `AIConfigurationError`, `AIAuthenticationError`, `AIRateLimitError`, `AIQuotaExhaustedError`, `AIProviderTimeoutError`, `AIProviderUnavailableError`, and `AIInvalidResponseError`.
+- **Cloudflare Workers AI Embeddings Adapter (`backend/app/ai/embeddings/cloudflare.py`):** Implemented `CloudflareEmbeddingService` for free-tier `@cf/qwen/qwen3-embedding-0.6b` (1024-dim normalized vectors, symmetric query/document preprocessing, bounded retries for transient errors, immediate failure on auth/quota exhaustion).
+- **OpenRouter Free-Tier LLM Adapter (`backend/app/ai/llm/openrouter.py`):** Implemented `OpenRouterLLMClient` for `google/gemma-4-26b-a4b-it:free` with strict `:free` validation, `allow_fallbacks: false`, bounded transient retries, and zero silent local/paid fallback.
+- **Embedding Model Isolation & Migration (`36792ab30053`):** Added `DocumentChunk.embedding_model`, model-scoped retrieval filtering in `SearchRepository`, `--reembed` support in `backend/scripts/backfill_embeddings.py`, and applied non-destructive migration `36792ab30053_add_embedding_model_to_document_chunks.py` before re-embedding all `77` stored chunks (`id` 17–93) to `@cf/qwen/qwen3-embedding-0.6b`.
+
+### Changed
+- **Configuration & `.env.example`:** Updated `backend/app/core/config.py` and `.env.example` with `EMBEDDING_PROVIDER=cloudflare`, `LLM_PROVIDER=openrouter`, `ALLOW_PAID_MODELS=false` validators; removed legacy `backend/app/ai/llm/openai.py`.
+- **Tests & Verification:** Updated `conftest.py` (`isolate_ai_providers`), removed duplicate `backend/tests/test_rag.py`, and added mocked Cloudflare, OpenRouter, free-policy guardrail, NFKC preprocessing, `embedding_model` required check, model-isolation search, and E2E cloud ingestion/RAG tests (`154` backend tests passing in `8.37s`).
+
 ## [0.17.1] - 2026-12-08 — Backend Package & Test Structure Alignment
 
 ### Changed

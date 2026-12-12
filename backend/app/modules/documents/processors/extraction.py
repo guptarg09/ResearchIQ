@@ -4,6 +4,9 @@ Extracts content based on file type, applies text normalization,
 validates extracted text, and returns structured ExtractionResult.
 """
 
+# - pdf.py and text.py perform format-specific extraction.
+# - extraction.py coordinates the extraction workflow across supported formats.
+
 from dataclasses import dataclass
 import logging
 from pathlib import Path

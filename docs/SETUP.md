@@ -28,6 +28,14 @@ ResearchIQ reads configuration from a single `.env` file located at the reposito
 | `DATABASE_URL` | PostgreSQL connection string using the `psycopg` driver | `postgresql+psycopg://user:password@localhost:5432/researchiq` |
 | `SUPABASE_URL` | Your Supabase project URL | `https://your-project-id.supabase.co` |
 | `SUPABASE_KEY` | Your Supabase public anonymous API key (`anon` key) | `eyJhbGciOi...` |
+| `EMBEDDING_PROVIDER` | Embedding backend (`cloudflare`, `local`, or `mock` for tests) | `cloudflare` |
+| `EMBEDDING_MODEL` | Approved free-tier embedding model ID | `@cf/qwen/qwen3-embedding-0.6b` |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier (Workers Free plan) | `<cloudflare-account-id>` |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI bearer API token | `<cloudflare-api-token>` |
+| `LLM_PROVIDER` | LLM backend (`openrouter` or `mock` for offline tests) | `openrouter` |
+| `LLM_MODEL` | Approved `:free` OpenRouter model identifier | `google/gemma-4-26b-a4b-it:free` |
+| `OPENROUTER_API_KEY` | OpenRouter API key | `sk-or-v1-...` |
+| `ALLOW_PAID_MODELS` | Safety flag (must remain `false`) | `false` |
 
 > [!CAUTION]
 > **Never commit your `.env` file.** It contains live credentials. Ensure `.env` is listed in `.gitignore`. A sanitized template should be maintained at `.env.example`.
@@ -61,14 +69,34 @@ Install all required libraries into your virtual environment:
 > [!NOTE]
 > If `backend/requirements.txt` encounters an encoding issue on Linux/macOS, ensure the file is saved as standard `UTF-8`. In addition, ensure all required packages (`supabase`, `pytest`, `httpx`, `PyJWT`, `email-validator`) are installed.
 
-### Step 3: Configure Environment Variables
-Create a `.env` file at the root of `D:\ResearchIQ\` with the three required variables:
+### Step 3: Configure Environment Variables & Free-Tier AI Keys
+Copy `.env.example` to `.env` at `D:\ResearchIQ\.env` and populate your PostgreSQL, Supabase, Cloudflare, and OpenRouter credentials:
 
 ```ini
 DATABASE_URL=postgresql+psycopg://postgres:your_local_password@localhost:5432/researchiq
 SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_KEY=your_supabase_anon_key
+
+EMBEDDING_PROVIDER=cloudflare
+EMBEDDING_MODEL=@cf/qwen/qwen3-embedding-0.6b
+EMBEDDING_DIMENSION=1024
+CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
+
+LLM_PROVIDER=openrouter
+LLM_MODEL=google/gemma-4-26b-a4b-it:free
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_TEMPERATURE=0.2
+LLM_MAX_TOKENS=2500
+OPENROUTER_API_KEY=your-openrouter-api-key
+ALLOW_PAID_MODELS=false
 ```
+
+> [!WARNING]
+> **Free-Tier Quotas & Account Safeguards:**
+> - **Cloudflare Workers AI (`@cf/qwen/qwen3-embedding-0.6b`):** Workers Free includes **10,000 Neurons/day** (~1,075 Neurons/1M input tokens) and rejects requests once exhausted. Keep **Workers Paid** disabled in your Cloudflare dashboard because application config cannot prevent overages if a paid plan is enabled.
+> - **OpenRouter (`google/gemma-4-26b-a4b-it:free`):** Free models are rate-limited (typically ~20 RPM and 50 RPD without \$10 credit history, or 1,000 RPD with it). Quotas, availability, and limits may change upstream. Configure a \$0 / low key budget in OpenRouter and avoid negative account balances (`402` errors block even `:free` endpoints).
+> - **Replacing Models Later:** To swap models or providers, update the allowlists and factory mappings in [config.py](file:///D:/ResearchIQ/backend/app/core/config.py), [embeddings/factory.py](file:///D:/ResearchIQ/backend/app/ai/embeddings/factory.py), and [llm/factory.py](file:///D:/ResearchIQ/backend/app/ai/llm/factory.py). If changing embedding models, run `alembic upgrade head` (when pending) and re-embed existing chunks via `backend/scripts/backfill_embeddings.py --reembed` so incompatible vector spaces are never mixed.
 
 ### Step 4: Prepare the PostgreSQL Database
 Create the local development database in PostgreSQL:

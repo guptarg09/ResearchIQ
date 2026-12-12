@@ -232,15 +232,22 @@ class DocumentService:
             # 4. Canonical Single-Pass Chunking & Embedding Generation (Outside DB Transaction)
             chunk_data_list = ChunkService.prepare_chunks(result.text, page_spans=result.page_spans)
             embeddings: list[list[float]] | None = None
+            active_embedding_model: str | None = None
 
             if chunk_data_list:
                 try:
+                    from app.ai.exceptions import AIProviderError
+
                     if embedding_service is None:
                         from app.ai.embeddings import get_embedding_service
                         active_embedding_service = get_embedding_service()
                     else:
                         active_embedding_service = embedding_service
 
+                    active_embedding_model = (
+                        getattr(active_embedding_service, "model_name", None)
+                        or settings.EMBEDDING_MODEL
+                    )
                     chunk_texts = [c.content for c in chunk_data_list]
                     embeddings = active_embedding_service.embed_texts(chunk_texts)
 
@@ -248,6 +255,19 @@ class DocumentService:
                         raise ValueError(
                             f"Embedding count ({len(embeddings)}) does not match chunk count ({len(chunk_data_list)})"
                         )
+                except AIProviderError as emb_exc:
+                    logger.warning(
+                        "Cloud/AI provider error during embedding for document %d (%s): %s",
+                        document_id,
+                        type(emb_exc).__name__,
+                        emb_exc.safe_message,
+                    )
+                    session.rollback()
+                    return DocumentRepository.update_processing_failure(
+                        session,
+                        document_id,
+                        error_message=emb_exc.safe_message,
+                    )
                 except Exception as emb_exc:
                     logger.exception(
                         "Embedding generation failed for document %d: %s",
@@ -266,6 +286,8 @@ class DocumentService:
             notes_data: dict[str, Any] | None = None
 
             if result.text:
+                from app.ai.exceptions import AIProviderError
+
                 try:
                     summary_obj = SummarizationService.generate_summary(
                         text=result.text,
@@ -273,8 +295,19 @@ class DocumentService:
                         llm_client=llm_client,
                     )
                     summary_data = summary_obj.model_dump()
+                except AIProviderError as sum_err:
+                    logger.warning(
+                        "AI summary skipped for document %d (%s): %s",
+                        document_id,
+                        type(sum_err).__name__,
+                        sum_err.safe_message,
+                    )
                 except Exception as sum_exc:
-                    logger.warning("Summarization generation failed for document %d: %s", document_id, sum_exc)
+                    logger.warning(
+                        "Summarization generation failed for document %d (%s)",
+                        document_id,
+                        type(sum_exc).__name__,
+                    )
 
                 try:
                     notes_obj = NotesService.generate_notes(
@@ -283,8 +316,19 @@ class DocumentService:
                         llm_client=llm_client,
                     )
                     notes_data = notes_obj.model_dump()
+                except AIProviderError as notes_err:
+                    logger.warning(
+                        "AI notes skipped for document %d (%s): %s",
+                        document_id,
+                        type(notes_err).__name__,
+                        notes_err.safe_message,
+                    )
                 except Exception as notes_exc:
-                    logger.warning("Notes generation failed for document %d: %s", document_id, notes_exc)
+                    logger.warning(
+                        "Notes generation failed for document %d (%s)",
+                        document_id,
+                        type(notes_exc).__name__,
+                    )
 
             # =========================================================================
             # Phase C — Final Database Transaction (Chunks + Embeddings + Summary + Notes committed atomically)
@@ -297,6 +341,7 @@ class DocumentService:
                         document_id=document_id,
                         chunk_data_list=chunk_data_list,
                         embeddings=embeddings,
+                        embedding_model=active_embedding_model,
                     )
                 except Exception as chunk_exc:
                     logger.exception(

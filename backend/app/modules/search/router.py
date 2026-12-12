@@ -19,8 +19,9 @@ router = APIRouter(
     summary="Semantic literature search across project documents",
     description=(
         "Executes natural-language semantic retrieval across all completed document chunks "
-        "in the specified project using 1024-dimensional BGE-M3 query embeddings and "
-        "cosine-distance nearest-neighbor search. Strictly isolated by project ownership."
+        "in the specified project using 1024-dimensional Cloudflare Workers AI "
+        "(@cf/qwen/qwen3-embedding-0.6b) query embeddings and cosine-distance "
+        "nearest-neighbor search. Strictly isolated by project ownership."
     ),
 )
 def search_project_literature(

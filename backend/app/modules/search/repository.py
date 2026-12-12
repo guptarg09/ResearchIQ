@@ -23,6 +23,7 @@ class SearchRepository:
         project_id: int,
         query_vector: list[float],
         limit: int,
+        embedding_model: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Retrieves the nearest matching document chunks within a project ordered by cosine distance.
@@ -51,6 +52,7 @@ class SearchRepository:
                 project_id=project_id,
                 query_vector=query_vector,
                 limit=limit,
+                embedding_model=embedding_model,
             )
         elif dialect_name == "sqlite":
             return SearchRepository._search_sqlite_test_fallback(
@@ -58,6 +60,7 @@ class SearchRepository:
                 project_id=project_id,
                 query_vector=query_vector,
                 limit=limit,
+                embedding_model=embedding_model,
             )
         else:
             raise NotImplementedError(
@@ -72,12 +75,15 @@ class SearchRepository:
         project_id: int,
         query_vector: list[float],
         limit: int,
+        embedding_model: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         PostgreSQL implementation using pgvector's native <=> cosine distance operator.
+        Filters strictly by active embedding_model when provided to avoid mixing vector spaces.
         """
         query_literal = "[" + ",".join(str(float(x)) for x in query_vector) + "]"
-        query_stmt = text("""
+        model_filter = "AND c.embedding_model = :embedding_model" if embedding_model is not None else ""
+        query_stmt = text(f"""
             SELECT 
                 c.id AS chunk_id,
                 c.document_id,
@@ -93,20 +99,22 @@ class SearchRepository:
             WHERE d.project_id = :project_id
               AND d.status = 'completed'
               AND c.embedding IS NOT NULL
+              {model_filter}
             ORDER BY 
                 (c.embedding <=> :query_vector) ASC,
                 c.id ASC
             LIMIT :limit
         """)
 
-        rows = db.execute(
-            query_stmt,
-            {
-                "project_id": project_id,
-                "query_vector": query_literal,
-                "limit": limit,
-            },
-        ).fetchall()
+        params: dict[str, Any] = {
+            "project_id": project_id,
+            "query_vector": query_literal,
+            "limit": limit,
+        }
+        if embedding_model is not None:
+            params["embedding_model"] = embedding_model
+
+        rows = db.execute(query_stmt, params).fetchall()
 
         results: list[dict[str, Any]] = []
         for row in rows:
@@ -137,6 +145,7 @@ class SearchRepository:
         project_id: int,
         query_vector: list[float],
         limit: int,
+        embedding_model: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         In-memory SQLite test-dialect fallback.
@@ -162,6 +171,8 @@ class SearchRepository:
                 DocumentChunk.embedding.is_not(None),
             )
         )
+        if embedding_model is not None:
+            stmt = stmt.where(DocumentChunk.embedding_model == embedding_model)
 
         rows = db.execute(stmt).all()
         if not rows:

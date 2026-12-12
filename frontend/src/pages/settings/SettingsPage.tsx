@@ -96,7 +96,7 @@ export const SettingsPage: React.FC = () => {
                 <span className="text-slate-500 flex items-center gap-1">
                   <Cpu className="w-3.5 h-3.5 text-indigo-500" /> Embedding Model
                 </span>
-                <span className="font-mono text-slate-700">BAAI / bge-m3</span>
+                <span className="font-mono text-slate-700">@cf/qwen/qwen3-embedding-0.6b</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500 flex items-center gap-1">
